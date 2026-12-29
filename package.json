@@ -1,0 +1,43 @@
+{
+  "name": "@nbonamy/3d-snow-sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Resort game, Passport, multiplayer and map UI for the shared snow engine",
+  "files": [
+    "src",
+    "templates",
+    "assets",
+    "rooms.js",
+    "vite.js"
+  ],
+  "exports": {
+    ".": "./src/config.js",
+    "./vite.js": "./vite.js",
+    "./rooms.js": "./rooms.js",
+    "./*.js": "./src/*.js"
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.js'",
+    "smoke": "node tests/consumer.js"
+  },
+  "peerDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@nbonamy/3d": "*",
+    "@nbonamy/3d-engine-snow": "*",
+    "three": "0.187.0",
+    "ws": "8.23.4",
+    "vite": "^8.4.2"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@nbonamy/3d": "git+https://github.com/nbonamy/3d.git#61253369e44eceece749866843704f3fc2696406",
+    "@nbonamy/3d-engine-snow": "git+https://github.com/nbonamy/3d-engine-snow.git#d9e4825f9b8fce743f80db81d4b938246da37fdf",
+    "three": "0.187.0",
+    "ws": "8.23.4",
+    "vite": "^8.4.2",
+    "playwright": "1.66.0"
+  }
+}
