@@ -17,6 +17,7 @@ export function panorama(rider, reset, passport) {
   const view = $('#lookout'), skyline = $('#skyline'), compass = $('#compass')
   const point = new Vector3()
   const capture = shutter(passport)
+  const hasTargets = !!passport.book.data.photoTargets
   const touches = new Map()
   const held = new Set()
   let sweep, dx = 0, dy = 0
@@ -147,6 +148,7 @@ export function panorama(rider, reset, passport) {
   }
   function aim(camera, tiles, trees) {
     const r = rider()
+    if (photo && capture.pending && hasTargets && trees) covered ??= treeCover(trees)
     if (photo && self) return selfie(camera, r, heading, tilt, fov)
     camera.position.set(r.x, r.y + eye, -r.s)
     if (!photo && (x == null || Math.hypot(r.x - x, r.s - n) > 5)) {
@@ -169,8 +171,8 @@ export function panorama(rider, reset, passport) {
     // visible bands. The panorama eye sits 2.5 m above the snow.
     camera.near = Math.min(1.65, 38 / fov)
   }
-  function label(camera, guest, tiles, canvas) {
-    if (photo) return capture.frame(rider(), self, camera, guest, tiles, canvas)
+  function label(camera, guest, tiles, canvas, actor) {
+    if (photo) return capture.frame(rider(), self, camera, canvas, { guest, tiles, actor, covered: hasTargets && covered })
     if (last && last.heading === heading && last.tilt === tilt && last.fov === fov &&
         last.width === innerWidth && last.height === innerHeight && camera.position.equals(last.position)) return
     last = { heading, tilt, fov, width: innerWidth, height: innerHeight, position: camera.position.clone() }

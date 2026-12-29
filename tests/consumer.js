@@ -5,10 +5,13 @@ import { build, preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { snowEngine } from '@nbonamy/3d-engine-snow/vite.js'
 import { snowSim } from '../vite.js'
-import { area, fixture, pistesOnly, withActivities } from './mountain.js'
+import { area, fixture, pistesOnly, withAccess, withActivities, withPhotos } from './mountain.js'
 
 const root = process.cwd()
 mkdirSync('.check', { recursive: true })
+// The ride clock advances by at most 100 ms per draw. Give full descents
+// extra wall time on software renderers while keeping UI waits short.
+const descent = { timeout: 30000 }
 
 async function smoke(resort, check) {
   const dir = mkdtempSync(resolve('.check/consumer-'))
@@ -31,6 +34,7 @@ async function smoke(resort, check) {
     await page.route('**/*', route => {
       const target = route.request().url()
       if (target === url + 'api/analytics.js') return route.fulfill({ contentType: 'text/javascript', body: 'export const analytics = () => ({})' })
+      if (target.startsWith('blob:' + url)) return route.continue()
       if (!target.startsWith(url) || target.includes('/api/')) {
         errors.push(target)
         return route.abort()
@@ -120,6 +124,114 @@ async function activities(page, url) {
   await page.waitForSelector('#lunch', { state: 'hidden' })
 }
 
+async function access(page, url) {
+  await page.goto(url + '?basic&start=upper')
+  await page.click('#discover-passport')
+  await page.click('[data-badge=pistes] button')
+  await page.waitForFunction(() => document.querySelector('#remaining-list').textContent.includes('40 m'))
+  await page.click('#close-passport')
+  await page.click('#start')
+  const queue = (direction, options) => page.waitForFunction(direction => {
+    const board = document.querySelector('#board')
+    return !board.hidden && board.textContent.includes('Ridge ' + direction)
+  }, direction, options)
+  await queue('downhill')
+  assert.equal(await page.getAttribute('#board svg', 'aria-label'), 'Funicular')
+  await page.keyboard.press('e')
+  await queue('uphill')
+  assert.match(await page.textContent('#piste'), /River/)
+  await page.keyboard.press('e')
+  await queue('downhill')
+  assert.match(await page.textContent('#piste'), /Field/)
+  // Ride the short piste to the intermediate station.
+  await queue('uphill', descent)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('test.passport.v1'))?.pistes.includes('upper/trail'))
+  await page.keyboard.press('l')
+  await page.waitForSelector('#resort-map[open]')
+  assert.equal(await page.textContent('#show-lifts small'), '1/2')
+  const row = page.locator('#lift-list [data-lift="upper/chair"]')
+  assert.equal(await row.count(), 1)
+  assert.match(await row.textContent(), /Funicular uphill/)
+  await row.click()
+  await page.waitForSelector('#resort-map', { state: 'hidden' })
+  await page.keyboard.press('e')
+  await queue('downhill')
+  await page.keyboard.press('p')
+  await page.waitForSelector('body[data-state=paused]')
+  assert.equal(await page.textContent('#day-lifts'), '3')
+}
+
+async function photos(page, url) {
+  const targets = () => page.evaluate(() => JSON.parse(localStorage.getItem('test.passport.v1')).photoTargets)
+  async function shoot() {
+    await page.click('#shutter')
+    await page.waitForSelector('#photo-result:visible')
+    assert.match(await page.textContent('#photo-result'), /Saved to passport|Session only/)
+  }
+  await page.goto(url + '?basic&start=upper')
+  await page.click('#welcome-map')
+  await page.click('#start')
+  await page.waitForSelector('body[data-state=riding] #guide')
+  await page.keyboard.press('f')
+  await shoot()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('test.passport.v1'))?.photos.includes('upper'))
+  assert.deepEqual(await targets(), [])
+  // The marker is baked into the scenery. The skier is still on approach.
+  await page.click('#scenery')
+  await shoot()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('test.passport.v1')).photoTargets.length)
+  assert.deepEqual(await targets(), ['marker'])
+  await page.click('#view-photos')
+  await page.click('[data-page=badges]')
+  await page.click('[data-badge=album] button')
+  assert.match(await page.innerText('#remaining-list'), /After the turn/)
+  assert.doesNotMatch(await page.innerText('#remaining-list'), /Marker/)
+  await page.click('#close-passport')
+  await page.click('#close-camera')
+  // The synthetic slope loses 1 m of altitude per 5 m downhill.
+  await page.waitForFunction(() => parseInt(document.querySelector('#stats time').textContent.replace(',', '')) <= 2247,
+    null, descent)
+  await page.keyboard.press('f')
+  await page.click('#scenery')
+  assert.deepEqual(await targets(), ['marker'])
+  // This frame would finish the collection, but the first JPEG fails.
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = callback => {
+      HTMLCanvasElement.prototype.toBlob = original
+      callback(null)
+    }
+  })
+  await page.click('#shutter')
+  await page.waitForFunction(() => document.querySelector('#photo-result').textContent.includes('Couldn’t save'))
+  await page.click('#view-photos')
+  await page.click('[data-page=badges]')
+  assert.equal(await page.locator('[data-badge=album].earned').count(), 0)
+  await page.click('#close-passport')
+  assert.deepEqual(await targets(), ['marker'])
+  await shoot()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('test.passport.v1')).photoTargets.includes('slide'))
+  await page.click('#view-photos')
+  await page.click('[data-page=badges]')
+  await page.waitForSelector('[data-badge=album].earned')
+  await page.goto(url + 'passport/')
+  const file = page.waitForEvent('download')
+  await page.click('#export')
+  const backup = await file
+  await page.evaluate(() => {
+    const key = 'test.passport.v1'
+    const book = JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify({ ...book, photoTargets: ['marker'] }))
+  })
+  await page.setInputFiles('#file', await backup.path())
+  await page.waitForSelector('#review:visible')
+  assert.match(await page.innerText('tbody'), /Photo targets/)
+  assert.match(await page.innerText('#badges'), /Two frames/)
+  await page.click('#apply')
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Passport saved'))
+  assert.deepEqual(await targets(), ['marker', 'slide'])
+}
+
 async function withoutLifts(page, url) {
   await page.goto(url + '?basic&start=upper')
   await page.click('#welcome-map')
@@ -149,3 +261,5 @@ async function withoutLifts(page, url) {
 await smoke(area, explore)
 await smoke(withActivities, activities)
 await smoke(pistesOnly, withoutLifts)
+await smoke(withAccess, access)
+await smoke(withPhotos, photos)

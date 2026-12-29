@@ -13,15 +13,19 @@ npm run smoke
 npm run smoke -- --webkit
 ```
 
-The browser checks build a small two-sector resort with pistes and lifts, with a hike and restaurant, and with pistes alone. They exercise the public game and backup pages with local assets and an analytics stub. [The fixture](tests/mountain.js) is a compact example of the offline data format.
+The [two-sector fixture](tests/mountain.js) runs with pistes alone, lifts, optional activities, a two-way funicular and a photo challenge with an animated skier. The browser checks exercise the public game and backup pages with local assets and an analytics stub.
 
 ## Build a resort
 
-Place the resort and simulator next to each other. In the resort, use `"@nbonamy/3d-snow-sim": "file:../3d-snow-sim"` and `install-links=true` in `.npmrc`. Install the peers in [package.json](package.json) in the resort and pin both lower engines to full Git revisions. Run `npm ci` in the resort to pack the current simulator. No game repository is required to develop or test the simulator.
+Install the peers in [package.json](package.json) in your resort. Use the full Git revisions listed in `devDependencies` for `@nbonamy/3d` and `@nbonamy/3d-engine-snow`. Pin Snow Sim to a [commit on main](https://github.com/nbonamy/3d-snow-sim/commits/main/) and commit the resulting lockfile.
+
+```sh
+npm install 'git+https://github.com/nbonamy/3d-snow-sim.git#<full-commit-sha>'
+```
+
+For local development, place the checkouts next to each other and use `"@nbonamy/3d-snow-sim": "file:../3d-snow-sim"` with `install-links=true` in the resort's `.npmrc`. Refresh the resort's lockfile when switching sources. Run `npm ci` in the resort to pack the latest local simulator changes.
 
 - [Resort contract](docs/resort.md) covers the pages, terrain, network, activities, badges and storage.
 - [Ownership](AGENTS.md) lists the boundaries with the resort, snow engine and renderer.
 - [Runtime entry](src/game.js) and [backup entry](src/passport.js) register one area per page before loading the game. The backup needs no meshes or 3D scene.
 - [Local relay](rooms.js) and [the same-browser relay](src/explore/room-worker.js) use the same [room protocol](src/explore/relay.js).
-
-Leave the package local while its consumers use `file:`. A release must have a dependency that works on a clean machine.

@@ -197,6 +197,8 @@ export function lifts(b, course, panel, night) {
   const fleet = []
   const ropes = []
   for (const lift of course.lifts) {
+    // The resort supplies the railway and station models as scenery.
+    if (lift.type === 'funicular') continue
     // Different installations can share a name.
     const sign = course.network ? (b, name, ...args) => panel(b, 'lift/' + lift.id, ...args) : panel
     if (lift.type === 'rope_tow' || lift.type === 'magic_carpet') {

@@ -26,6 +26,8 @@ function badge(id, name, clue, icon, goal = 1, value = stamp(id), unit = '') {
   return { id, name: copy?.name ?? name, clue: copy?.clue ?? clue, icon: copy?.icon ?? icon, goal, value, unit }
 }
 const lists = ['stars', 'secrets', 'guests', 'photos', 'rides', 'pistes', 'blacks', 'lifts', 'stamps', 'bumps']
+const photoTargets = Object.keys(area.photoTargets)
+if (photoTargets.length) lists.push('photoTargets')
 
 // Resorts can combine existing discoveries into local challenges. Use the
 // stored sets for both progress and hints, including after a file import.
@@ -34,6 +36,7 @@ function collectionBadge([id, { name, clue, icon = 'peaks', items }]) {
   if (!name || !clue || !Array.isArray(items) || !items.length) throw Error('Incomplete badge ' + id)
   for (const item of items) {
     if (!lists.includes(item.set) || !item.name || !item.id) throw Error('Invalid item for ' + id)
+    if (item.set === 'photoTargets' && !photoTargets.includes(item.id)) throw Error('Unknown photo target ' + item.id)
     keys.add(item.set + '/' + item.id)
   }
   if (items.length !== keys.size) throw Error('Duplicate item for ' + id)
@@ -55,8 +58,8 @@ export const badges = [
   badge('bumps', 'Side hits', 'Follow the tracks into powder. Carve back over each bump and land on the piste.', 'bank', banks.length, d => d.bumps.size),
   badge('vertical', 'Vertical madness', 'Descend 10,000 m in one outing.', 'drop', 10000, d => d.vertical, 'm'),
   stadium && badge(challenge, stadium.name, `Clear all ${gateCount} gates and cross the finish at ${stadium.name} in one descent.`, 'gates', gateCount, d => d[challenge]),
-  badge('blacks', 'Black diamond', `Ride ${pisteMetres} m in one stretch on each black piste.`, 'diamond', counts.blacks, d => d.blacks.size),
-  badge('pistes', 'Trail master', `Ride ${pisteMetres} m in one stretch on each of the ${counts.pistes} official pistes.`, 'pistes', counts.pistes, d => d.pistes.size),
+  badge('blacks', 'Black diamond', `Ride ${pisteMetres} m in one stretch on each black piste unless a shorter target is listed.`, 'diamond', counts.blacks, d => d.blacks.size),
+  badge('pistes', 'Trail master', `Ride ${pisteMetres} m in one stretch on each of the ${counts.pistes} official pistes unless a shorter target is listed.`, 'pistes', counts.pistes, d => d.pistes.size),
   badge('lifts', 'Lift collector', `Board all ${counts.lifts} lifts at their stations.`, 'lift', counts.lifts, d => d.lifts.size),
   badge('postcards', 'Postcards', 'Take a photo in each sector.', 'postcard', sectors.length, d => d.photos.size),
   ...guests.map(g => badge(g.id, g.name, 'Get within 25 m. ' + g.hint, g.id, 1, d => Number(d.guests.has(g.id)))),
@@ -74,7 +77,7 @@ if (new Set(badges.map(b => b.id)).size !== badges.length) throw Error('Duplicat
 
 const highScores = { ...(stadium && { [challenge]: gateCount }), tour: sectors.length, powder: 5000, vertical: 10000 }
 const known = {
-  stars: stars.map(p => p.id), secrets: places.map(p => p.sector), photos: sectors,
+  stars: stars.map(p => p.id), secrets: places.map(p => p.sector), photos: sectors, photoTargets,
   // Keep old mileage and stamps readable in v1 backups. Only the two playable rides count.
   rides: [...rides, ...(area.retiredRides ?? [])],
   guests: guests.map(g => g.id), stamps: badges.map(b => b.id), bumps: banks,
@@ -82,7 +85,7 @@ const known = {
 
 // A large area may have more than a hundred pistes or stars. Preserve
 // the previous per-list allowance when opening older books.
-export const listLimit = Math.max(100, counts.pistes, counts.lifts, stars.length, badges.length)
+export const listLimit = Math.max(100, counts.pistes, counts.lifts, stars.length, badges.length, photoTargets.length)
 
 // Only persist a bounded set of discoveries and personal bests. No rider,
 // simulation clock, position or multiplayer checkpoint goes into storage.
@@ -147,10 +150,11 @@ export function passport({ saved, changed = () => {}, notify = () => {} } = {}) 
     const exit = network.edges.get(r.exit)
     return exit?.sign ? exit.sector : exit?.id.split('/')[0]
   }
-  function shoot(area, selfie, guest) {
+  function shoot(area, selfie, guest, targets = []) {
     if (known.photos.includes(area)) add('photos', area)
     if (selfie) add('stamps', 'portrait')
     if (guest) add('stamps', 'snap')
+    for (const id of targets) if (photoTargets.includes(id)) add('photoTargets', id)
   }
 
   function track(r) {

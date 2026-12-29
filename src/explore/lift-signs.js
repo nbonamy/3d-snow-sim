@@ -3,6 +3,7 @@ export const liftPaths = {
   chair_lift: 'M2 6 22 2M12 4v7m-6 2 1 4h11m-9 0-3 5m10-5-3 5M4 22h5m2 0h5M8 11h8v3H8z',
   cable_car: 'M2 6 22 2M12 4v6M4 10h16l2 9-2 2H4l-2-2zM3 16h18M8 10v6m8-6v6',
   gondola: 'M2 6 22 2M12 4v5M7 9h10q5 6 1 12H6Q2 15 7 9ZM5 16h14M12 9v7',
+  funicular: 'M2 22 22 13M4 17V9l4-2h4V5l6-3h2v8zM9 8v7m6-11v8M6 17v3m12-9v3',
   platter: 'M2 6 22 2M10 5v6l4 8M9 21l10-3',
   drag_lift: 'M2 6 22 2M12 4v15M4 17q8 4 16 0',
   magic_carpet: 'M2 15 20 7l2 4-18 8zM6 19v2m13-9v5M5 10l9-4m-4-1 4 1-2 4',
@@ -10,14 +11,14 @@ export const liftPaths = {
 }
 export const liftTypes = {
   chair_lift: 'Chair', cable_car: 'Cable car', gondola: 'Gondola', platter: 'Platter',
-  drag_lift: 'Drag lift', magic_carpet: 'Carpet', rope_tow: 'Rope tow',
+  drag_lift: 'Drag lift', magic_carpet: 'Carpet', rope_tow: 'Rope tow', funicular: 'Funicular',
 }
 
 // Several stations have two or three ski-in routes. Check the whole pen
 // before placing a post, then face the sign towards the incoming skiers.
 export function loadingSigns(network, ground) {
   const signs = []
-  for (const lift of network.lifts.values()) {
+  for (const lift of network.queues) {
     const [x, y] = lift.from.point
     const entries = lift.from.in.map(edge => edge.at(edge.length - 24))
     // The lift's own gallery includes its queue. Use the terminal
@@ -35,7 +36,7 @@ export function loadingSigns(network, ground) {
         if (clear < 5 || signs.some(p => Math.hypot(e-p.e, n-p.n) <= 6)) continue
         if (sites.some(p => Math.hypot(e-p.at[0], n-p.at[1]) < (p.clearance ?? 12) + 2.6)) continue
         let blocked = false
-        for (const line of network.lifts.values()) {
+        for (const line of network.queues) {
           const margin = line.type === 'gondola' || line.type === 'cable_car' ? 13 : 7
           for (const [a,b] of [line.points[0], line.points.at(-1)]) {
             if (Math.hypot(e-a, n-b) < margin) blocked = true

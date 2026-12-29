@@ -2,7 +2,7 @@ import { resort as area } from '../../config.js'
 import { rideNames } from '../../rides.js'
 import { guests, rideGoal, tourTravel } from './passport.js'
 import { places, stars } from './trail.js'
-import { logFor } from '../ski-day.js'
+import { logFor, pisteMetres } from '../ski-day.js'
 import { gateTurns } from '../stadium.js'
 const { sideHits } = area
 const { starts, hints, hike, stadium, restaurant, sprint } = area
@@ -40,9 +40,11 @@ function location(id, offset) {
 
 function resortItems(id, data, catalog) {
   const rows = []
-  for (const [key, { name, colour }] of Object.entries(id === 'lifts' ? catalog.lifts : catalog.pistes)) {
+  for (const [key, { name, colour, visitMetres }] of Object.entries(id === 'lifts' ? catalog.lifts : catalog.pistes)) {
     if (data[id].has(key) || (id === 'blacks' && colour !== 'black')) continue
     const row = { id: key, sector: key.split('/')[0], name, colour }
+    if ((id === 'pistes' || id === 'blacks') && visitMetres < pisteMetres)
+      row.detail = 'Ride ' + visitMetres + ' m in one stretch'
     if (id === 'bumps') {
       const hit = sideHits[key]
       if (!hit) continue

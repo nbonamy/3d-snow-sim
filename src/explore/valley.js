@@ -6,7 +6,7 @@ const { min, max, cos, sin, hypot, round } = Math
 // out of the skiing area and leave space for the individual sector models.
 export function settlements(network, ground, rows) {
   const reserved = network.sites.map((s) => [...s.at, max(s.clearance ?? 12, 9)])
-  for (const lift of network.lifts.values())
+  for (const lift of network.queues)
     reserved.push([...lift.from.point, 28], [lift.points[0][0], lift.points[0][1], 22])
   const blocks = []
   for (const [x, y, degrees, length, width, height, altitude] of rows) {

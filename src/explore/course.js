@@ -100,7 +100,9 @@ export function openCourse(network, grid, departure) {
   }
   function boarding(r, index) {
     const lift = lines[index - 1]
-    if (lift && !r.air && network.boarding(r.x, r.s, lift.id) === lift) return lift.exit
+    if (!lift || r.air) return
+    const queue = network.boarding(r.x, r.s, lift.id)
+    if (queue?.number === index) return queue.exit
   }
   function depth(x, s) {
     const at = locate(x, s)

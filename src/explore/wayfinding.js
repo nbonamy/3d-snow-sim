@@ -37,7 +37,7 @@ function free(network, e, n) {
   for (const site of network.sites) {
     if (hypot(site.at[0]-e, site.at[1]-n) < (site.clearance ?? 12) + 2) return false
   }
-  for (const lift of network.lifts.values()) {
+  for (const lift of network.queues) {
     for (const [x,y] of [lift.points[0],lift.points.at(-1)]) if (hypot(x-e, y-n) < 14) return false
   }
   return true

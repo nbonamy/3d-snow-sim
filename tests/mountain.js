@@ -46,6 +46,21 @@ export const pistesOnly = {
   ...area,
   counts: { ...area.counts, lifts: 0 },
   starts: area.starts.map(({ lift, type, ...start }) => start),
+  encounters: [{
+    edge: 'upper/descent', trigger: 0, outfit: 'navy', powder: 1.15,
+    frames: [
+      { t: 0, at: 15, offset: 3 },
+      { t: 0.7, at: 21, offset: 3, leftReach: 1, rightReach: 1 },
+      { t: 1.15, at: 24, offset: 3, sit: 0.8, tuck: 1, roll: 66 },
+      { t: 1.6, at: 26, offset: 3, sit: 1, feetUp: 0.85, yaw: 80, pitch: -40 },
+      { t: 2.4, at: 28, offset: 4, sit: 1, yaw: 135 },
+    ],
+    skis: {
+      release: 1.05,
+      left: [{ t: 2.5, at: 31, offset: -2, yaw: -36 }],
+      right: [{ t: 2.2, at: 29, offset: 7, yaw: 28 }],
+    },
+  }],
 }
 
 export const withActivities = {
@@ -60,6 +75,44 @@ export const withActivities = {
   restaurant: {
     id: 'lower/cafe', name: 'Cafe', type: 'restaurant', at: [35, 0],
     exit: 'lower/descent', dishes: ['Soup', 'Pie'],
+  },
+}
+
+export const withAccess = {
+  ...area,
+  starts: [{ ...area.starts[0], type: 'funicular' }, area.starts[1]],
+}
+
+export const withPhotos = {
+  ...pistesOnly,
+  encounters: [{
+    edge: 'upper/descent', trigger: 28, outfit: 'navy',
+    approachSpeed: 20, approachLimitToRider: true,
+    approachLead: [{ speed: 10, metres: 20 }, { speed: 20, metres: 25 }, { speed: 30, metres: 50 }],
+    approach: [{ from: 0, at: 20, offset: 2 }, { from: 18, at: 38, offset: 4, yaw: 10, roll: 8, tuck: 0.3 }],
+    powder: 1.1, powderScale: 3.5, powderDuration: 0.9,
+    frames: [
+      { t: 0, at: 50, offset: 3 }, { t: 0.8, at: 64, offset: 2, tuck: 0.7 },
+      { t: 1.1, at: 70, offset: 3, sit: 0.6, roll: 45 }, { t: 2.1, at: 78, offset: 4, sit: 1, yaw: 130 },
+    ],
+    skis: {
+      release: 1.05,
+      left: [{ t: 2.3, at: 81, offset: -3, yaw: -35 }],
+      right: [{ t: 2.2, at: 80, offset: 10, yaw: 45 }],
+    },
+  }],
+  photoTargets: {
+    marker: { at: [-4, -280], height: 0.45 },
+    slide: { encounter: 'upper/descent', from: 1.1 },
+  },
+  badges: {
+    album: {
+      name: 'Two frames', clue: 'Photograph the marker and the seated skier.', icon: 'prints',
+      items: [
+        { set: 'photoTargets', id: 'marker', name: 'Marker', detail: 'Find the low marker.' },
+        { set: 'photoTargets', id: 'slide', name: 'Skier', detail: 'After the turn.' },
+      ],
+    },
   },
 }
 
@@ -103,12 +156,22 @@ export function fixture(resort = area) {
     overview.pistes.push([piste, colour, [start.at, [5000, 5000 + 3000 * i]]])
     const dir = 'sectors/' + id
     mkdirSync('public/test/' + dir, { recursive: true })
-    save(dir + '/scenery', {})
-    save(dir + '/network', {
+    const marker = !i && resort.photoTargets?.marker
+    save(dir + '/scenery', marker ? { landmarks: [{ name: 'Marker', type: 'summit', at: marker.at }] } : {})
+    const network = {
       nodes: i ? { 'lower/base': [0, 300] } : { 'upper/top': [0, -300] },
       edges: [{ id: departure, piste, from, to, width: 28 }],
       lifts,
-    })
+    }
+    if (start.type === 'funicular') {
+      const stop = 'upper/middle'
+      network.nodes[stop] = [0, -240]
+      network.edges[0].to = stop
+      network.edges.push({ id: 'upper/link', from: stop, to, piste: null, width: 20 })
+      catalog.pistes[piste].visitMetres = 40
+      Object.assign(lifts[0], { returnExit: 'lower/descent', stops: [stop] })
+    }
+    save(dir + '/network', network)
   }
   save('catalog', catalog)
   save('overview', overview)

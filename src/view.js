@@ -1,5 +1,5 @@
 import { resort as area } from './config.js'
-import { Vector3 } from 'three'
+import { inFrame } from './explore/adventure/lens.js'
 import { createModelBuilder } from '@nbonamy/3d'
 import { track, plume, powder } from '@nbonamy/3d-engine-snow/spray.js'
 import { applyWeather, createSnowEngine, snowRendering } from '@nbonamy/3d-engine-snow/weather.js'
@@ -165,12 +165,10 @@ async function loadCourse(engine, course, onProgress, weather, night, ride, mult
   function resize() {
     scene.resize(innerWidth, innerHeight)
   }
-  const point = new Vector3()
-  function inFrame(r) {
+  function specialRider(r) {
     const guest = visitors?.guest
     if (!guest || guest.distance > 35 || r.dining) return
-    point.set(guest.x, guest.y + 1, -guest.s).project(camera)
-    if (Math.abs(point.x) > 0.97 || Math.abs(point.y) > 0.96 || Math.abs(point.z) > 1) return
+    if (!inFrame(camera, guest.x, guest.y + 1, guest.s)) return
     if (guest.distance <= 25 && book?.outing?.r === r) book.meet(guest.guest)
     return guest
   }
@@ -208,7 +206,8 @@ async function loadCourse(engine, course, onProgress, weather, night, ride, mult
     stars?.(scene.model, r, t)
     const spread = player.animate(scene, pose, t)
     trace(scene, r, spread)
-    if (r.dining || lookout) scene.setSprites([])
+    if (lookout?.isPhoto() && !r.dining) scene.setSprites(extra ?? [])
+    else if (r.dining || lookout) scene.setSprites([])
     else spray(scene, r, t, delta, brake, spread, extra)
     const tiles = follow.update(scene, r, pose, t, delta, other, windowCourse)
     camera.near = world.rendering.camera.near
@@ -219,8 +218,8 @@ async function loadCourse(engine, course, onProgress, weather, night, ride, mult
     if (lookout?.capturing) scene.renderCapture(t)
     else if (playing) scene.render(t)
     else scene.render(t, false, false)
-    const guest = inFrame(r)
-    lookout?.label(camera, guest, tiles, engine.canvas)
+    const guest = specialRider(r)
+    lookout?.label(camera, guest, tiles, engine.canvas, visitors?.subject)
     return scene.mode
   }
   return { resize, draw }

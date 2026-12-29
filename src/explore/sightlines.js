@@ -14,14 +14,15 @@ export function treeCover(image) {
   }
 }
 
-// Only run on entering the lookout or moving the viewpoint. Cast once
+// Only run on opening or moving the lookout and taking a photo. Cast once
 // through the nearby trees, villages, station roofs and signs.
 // Relief is tested separately by visiblePeaks.
 export function unobstructed(peaks, origin, tiles, covered) {
   if (!peaks.length || !tiles) return peaks
   const rays = peaks.map(p => {
     const dir = new Vector3(p.at[0], p.height, -p.at[1]).sub(origin)
-    return { peak:p, ray:new Ray(origin, dir.clone().normalize()), limit:dir.lengthSq(), hidden:false }
+    const limit = p.subjectRadius ? Math.max(0, dir.length() - p.subjectRadius) ** 2 : dir.lengthSq()
+    return { peak:p, ray:new Ray(origin, dir.normalize()), limit, hidden:false }
   })
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), hit = new Vector3(), weights = new Vector3()
   for (const tile of tiles.values()) {

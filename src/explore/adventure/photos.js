@@ -1,6 +1,5 @@
 import { resort as area } from '../../config.js'
-import { caption } from './lens.js'
-import { unobstructed } from '../sightlines.js'
+import { caption, photoSubjects } from './lens.js'
 import { emblem } from './emblems.js'
 import { albumLimit as capacity, photoTransaction, readPhotos } from './storage.js'
 import './photos.css'
@@ -164,16 +163,15 @@ export function shutter(passport) {
     pending = true
     trigger.setAttribute('aria-disabled', 'true')
   }
-  async function frame(r, self, camera, guest, tiles, canvas) {
+  async function frame(r, self, camera, canvas, subjects) {
     if (!pending) return
     pending = false
     const id = version
     const info = caption(passport.book, r)
-    const subject = guest && { at: [guest.x, guest.s], height: guest.y + 1 }
-    const seen = subject && unobstructed([subject], camera.position, tiles).length
     try {
+      const seen = photoSubjects(r, camera, subjects)
       const photo = await take(canvas, { ...info, selfie: self })
-      passport.book.shoot(info.sector, self, seen)
+      passport.book.shoot(info.sector, self, seen.guest, seen.targets)
       const status = await passport.album.store(photo)
       if (version !== id) return
       download.href = URL.createObjectURL(photo.file)

@@ -32,7 +32,7 @@ export function installation(lift) {
     return { type: 'gondola', colour: 'blue' }
   }
   if (lift.type === 'cable_car') return { type: 'tram' }
-  if (lift.type === 'magic_carpet' || lift.type === 'rope_tow') return { type: lift.type }
+  if (['magic_carpet', 'rope_tow', 'funicular'].includes(lift.type)) return { type: lift.type }
   return { type: 'platter' }
 }
 

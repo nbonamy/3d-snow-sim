@@ -27,13 +27,23 @@ export function configureResort(input) {
   }
   const places = input.places ?? []
   const trails = input.trails ?? {}
+  const photoTargets = input.photoTargets ?? {}
+  if (typeof photoTargets !== 'object' || Array.isArray(photoTargets)) throw Error('Expected named photo targets')
+  for (const [id, target] of Object.entries(photoTargets)) {
+    const { at, height = 0.3, encounter, from = 0 } = target ?? {}
+    const fixed = Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) &&
+      Number.isFinite(height) && height >= 0 && encounter === undefined && target.from === undefined
+    const moving = typeof encounter === 'string' && encounter.trim() && Number.isFinite(from) && from >= 0 &&
+      at === undefined && target.height === undefined
+    if (!id.trim() || !(fixed || moving)) throw Error('Invalid photo target ' + id)
+  }
   for (const id of [...Object.keys(trails), ...places.map(p => p.sector)]) {
     if (!Object.hasOwn(sectors, id)) throw Error('Unknown Passport sector ' + id)
   }
   resort = Object.freeze({
     country: '', data: input.id, hints: {}, peaks: [], villages: [], prominent: [], links: {}, decorations: {},
     installations: {}, sideHits: {}, traffic: {}, liftHints: {}, badges: {}, ...input,
-    tour, defaultStart, classic: Object.keys(tour)[0], places, trails,
+    tour, defaultStart, classic: Object.keys(tour)[0], places, trails, photoTargets,
   })
   return resort
 }

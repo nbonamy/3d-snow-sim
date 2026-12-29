@@ -1,12 +1,16 @@
 import { powder, track } from '@nbonamy/3d-engine-snow/spray.js'
+import { resort as area } from '../config.js'
 import { clamp } from '../courses.js'
 import { traffic } from './traffic.js'
+import { burstSize, encounters } from './encounters.js'
 import { guests } from './adventure/passport.js'
 import { hikers } from './hikers.js'
 import { visitor } from './visitors.js'
 
 const { sin, cos, abs, hypot, min, max } = Math
 export const crowdTracks = 4
+// Both are ordinary ski outfits without guest costumes or backpacks.
+const encounterSlot = scene => scene.outfit === 'navy' ? 8 : 7
 const outfits = Array.from({ length: 20 }, (_, i) => ({
   ride: i >= 10 && i < 16 ? 'board' : 'skis',
   lesson: i === 16 ? 'instructor' : i > 16 ? 'pupil' : null,
@@ -49,6 +53,7 @@ function pass(r, others, previous, dt) {
 // Matching bibs have their own slots so a class can enter as a group.
 export function cast(course, seed) {
   const local = traffic(course, seed)
+  const encounter = encounters(course.network, area.encounters, area.photoTargets)
   const trail = course.footpath
   let prior = new Map(), last = -1, leg, nextGuest = 0, arrived = 0
   return (player, other, basic, lookout, time, sceneryTime = time) => {
@@ -67,6 +72,8 @@ export function cast(course, seed) {
     last = time
     leg = player.leg
     const others = other ? [player, other] : [player]
+    const actor = encounter?.(player)
+    if (actor) others.push(actor)
     let guestSlot
     for (const r of nearby.slice().sort((a, b) => a.speed - b.speed)) {
       const previous = prior.get(r.id)
@@ -88,15 +95,19 @@ export function cast(course, seed) {
     }
     const people = []
     const used = new Set()
+    // The scripted line stays fixed. Other skiers can pass it, and the same
+    // population cap applies even when the approach has a long opening lead.
+    if (actor) nearby.unshift(actor)
     if (guestSlot != null) used.add(guestSlot)
     for (const r of nearby) {
       if (r.skip) continue
       const dx = r.x - x, ds = r.s - s
       const ahead = east * dx + north * ds, aside = north * dx - east * ds
-      if (basic && r.distance > 76) continue
+      if (basic && r.distance > 76 && !r.encounter?.paced) continue
       if (!lookout && (ahead < -4 || abs(aside) > ahead * 1.3 + 14)) continue
       if (hypot(dx, ds) < 1.28 || (ahead >= -4 && ahead < 1 && abs(aside) < 1.53)) continue
-      r.slot = prior.get(r.id)?.slot
+      r.slot = r.encounter ? encounterSlot(r.encounter) : prior.get(r.id)?.slot
+      if (actor && r !== actor && r.slot === actor.slot) r.slot = undefined
       if (r.slot != null) used.add(r.slot)
       r.y = course.height(r.x, r.s)
       people.push(r)
@@ -131,21 +142,61 @@ export function cast(course, seed) {
   }
 }
 
+// Each cloud rises and settles where the skier kicked it up. Sampling the
+// ride clock keeps the whole plume still while the camera moves.
+function burst(extra, impact, height, night) {
+  const { scale, trail } = impact
+  const lift = trail ? scale : max(1, scale - 1)
+  const initial = burstSize - (trail?.length ?? 0)
+  for (let i = 0; i < burstSize; i++) {
+    const source = i < initial ? impact : trail[i - initial]
+    const delay = source.delay ?? 0
+    if (impact.age + 1e-9 < delay) break
+    const age = max(0, impact.age - delay)
+    const mist = trail ? i % 3 !== 1 : i < 12
+    const cloud = trail && mist
+    const life = cloud ? 0.555 + 0.095 * sin(i * 7.7) : 0.45 + 0.2 * sin(i * 7.7)
+    if (age >= life) continue
+    // Snow fans out across the slope as the skier slides through the middle.
+    const spin = i * 2.4
+    const angle = cloud ? (i % 2) * Math.PI - source.bearing + 0.55 * sin(spin) : spin
+    const spread = cloud ? 0.085 + age * 1.8 : 0.13 + age * (mist ? 2 : 3.2)
+    const radius = spread * (1 + 0.29 * cos(i * 3.7)) * scale
+    const e = source.x + radius * cos(angle), n = source.s + radius * sin(angle)
+    const rise = (mist && !trail ? 3 : 4.9) * lift * age * (life - age)
+    const fade = age / life
+    const size = cloud ? 0.26 + 1.72 * age : 0.35 + age * 2
+    extra.push({
+      x: e, y: height(e, n) + 0.1 + rise, z: -n,
+      size: mist ? size * scale : 0.035 + 0.018 * sin(i), rotation: spin + age,
+      opacity: cloud ? 0.35 * (1 - fade * fade) : (mist ? 0.47 : 0.9) * (1 - fade),
+      aspect: mist ? 1.28 : 0.57,
+      textured: mist, color: night ? [0.46, 0.58, 0.86] : cloud && i % 3 ? [0.7, 0.82, 0.98] : [1, 1.06, 1.14],
+    })
+  }
+}
+
 export function crowd(b, course, weather, night, piste, start, seed) {
   const local = cast(course, seed)
   const tracks = Array.from({ length: crowdTracks }, (_, i) => ({
     stroke: track(b, start + i, piste),
     spray: powder(Math.random, weather, night, 0.13, piste),
   }))
-  const pool = outfits.map(({ ride, lesson }, i) => visitor(b, i, ride, lesson))
+  const releasable = new Set(area.encounters?.filter(scene => scene.skis).map(encounterSlot))
+  const pool = outfits.map(({ ride, lesson }, i) => visitor(b, i, ride, lesson, releasable.has(i)))
   return function drawCrowd(scene, player, other, delta, extra = [], lookout, time = player.time, sceneryTime) {
     const basic = scene.mode === 'basic'
     const people = local(player, other, basic, lookout, time, sceneryTime)
     drawCrowd.guest = null
+    drawCrowd.subject = null
     const active = []
+    // Keep the posed impact separate from rival and crowd spray in Photo mode.
+    const sprites = lookout ? [] : extra
+    const initial = extra.length
     for (const r of people) {
       active[r.slot] = r
       if (r.walk) continue
+      if (r.encounter?.powder) burst(sprites, r.encounter.powder, course.height, night)
       const strength = abs(r.turn)
       Object.assign(r, {
         course, time, leg: r.id, vy: 0,
@@ -159,18 +210,21 @@ export function crowd(b, course, weather, night, piste, start, seed) {
     }
     for (const [i, draw] of pool.entries()) {
       const r = active[i]
-      const spread = draw(scene, r)
+      const spread = draw(scene, r, lookout?.capturing)
+      if (r?.subject) drawCrowd.subject = r.subject
       if (r) r.spread = spread
     }
-    const moving = people.filter(r => r.speed && r.distance < 44).slice(0, basic ? 2 : crowdTracks)
+    const limit = basic ? 2 : crowdTracks
+    const moving = people.filter(r => r.speed && !r.encounter && r.distance < 44).slice(0, limit)
+    const budget = initial + 84 * limit
     for (const wake of tracks) if (!moving.some(r => r.id === wake.id)) wake.id = null
     for (const r of moving) {
       const wake = tracks.find(w => w.id === r.id) ?? tracks.find(w => !w.id)
       wake.id = r.id
       wake.stroke(scene, r, r.spread)
-      extra.push(...wake.spray(null, r, time, delta, false, r.spread).slice(-84))
+      extra.push(...wake.spray(null, r, time, delta, false, r.spread).slice(-min(84, budget - extra.length)))
     }
     for (const wake of tracks) if (!wake.id) wake.stroke(scene, { course, time: 0, leg: '', s: 0 })
-    return extra
+    return sprites
   }
 }

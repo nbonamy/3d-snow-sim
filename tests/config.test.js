@@ -18,6 +18,10 @@ test('bad area data cannot publish an ambiguous or broken start list', () => {
     { installations: { detachable: { Ridge: 9 } } }, { installations: { cabins: { Hill: 'typo' } } },
     { installations: { cabins: { Hill: ['green'] } } },
     { restaurant: { dishes: [] } }, { restaurant: { dishes: Array(7).fill('Soup') } },
+    { photoTargets: [] }, { photoTargets: { '': { at: [1, 2] } } },
+    ...[null, {}, { at: [2] }, { at: [2, NaN] }, { at: [2, 1], height: -0.5 },
+      { at: [2, 1], encounter: 'edge' }, { encounter: '' }, { encounter: 'edge', from: -1 },
+      { encounter: 'edge', from: '1' }].map(target => ({ photoTargets: { view: target } })),
   ]) assert.throws(() => configureResort({ ...data, ...settings }))
 })
 

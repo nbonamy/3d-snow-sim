@@ -1,5 +1,6 @@
 import { resort as area } from '../config.js'
 import { buildHike } from './hike.js'
+import { pisteMetres } from './ski-day.js'
 
 // One horizontal coordinate system for all sectors. Metres east and north
 // from the survey origin, bearings clockwise from north, widths edge to edge.
@@ -32,6 +33,28 @@ function line(id, points) {
     return { e: p.e + p.de * d, n: p.n + p.dn * d, bearing: p.bearing }
   }
   return { segments, length, at }
+}
+
+// A mid-station can lie between two survey samples. Keep just the remaining
+// uphill polyline for directions and measure queue clearance from the rail.
+function onward(id, points, [x, y]) {
+  let best = Infinity, start, index
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = points[i - 1]
+    const dx = points[i][0] - a, dy = points[i][1] - b
+    const length2 = dx * dx + dy * dy
+    if (!length2) continue
+    const t = max(0, min(1, ((x - a) * dx + (y - b) * dy) / length2))
+    const p = [a + t * dx, b + t * dy]
+    const d = hypot(x - p[0], y - p[1])
+    if (d >= best) continue
+    best = d
+    start = p
+    index = t === 1 ? i + 1 : i
+  }
+  check(best <= 26 && distance(start, points[0]) > 0 && distance(start, points.at(-1)) > 0,
+    id, 'stop must be near the interior of the lift line')
+  return [start, ...points.slice(index)]
 }
 
 // Index the actual lines, including the shoulders. Project onto a segment
@@ -86,7 +109,11 @@ function spatialIndex(edges) {
 export function buildNetwork(catalog, survey, sample, packs) {
   // The printed plan also names runs outside the operator's daily bulletin.
   const pistes = { ...catalog.pistes, ...catalog.mapPistes }
-  const nodes = new Map(), edges = new Map(), lifts = new Map()
+  for (const [id, { visitMetres }] of Object.entries(pistes)) {
+    if (visitMetres !== undefined)
+      check(Number.isFinite(visitMetres) && visitMetres > 0 && visitMetres <= pisteMetres, id, 'invalid visitMetres')
+  }
+  const nodes = new Map(), edges = new Map(), lifts = new Map(), queues = []
   const landmarks = [], features = [], villages = []
   function coordinate(id, point) {
     let [e, n] = point
@@ -167,9 +194,16 @@ export function buildNetwork(catalog, survey, sample, packs) {
       edges.set(id, edge)
     }
   }
+  // The inventory and multiplayer input keep one number per installation.
+  // The rider's location selects a directed boarding at that installation.
+  function connect(queue) {
+    queues.push(queue)
+    queue.from.lifts.push(queue)
+    if (!queue.to.arrivals.some(l => l.id === queue.id)) queue.to.arrivals.push(queue)
+  }
   for (const [owner, pack] of Object.entries(packs)) {
     for (const item of pack.lifts) {
-      const { id } = item
+      const { id, returnExit, stops = [] } = item
       if (owner !== 'hub') own(owner, id)
       const entry = catalog.lifts[id]
       check(entry && !lifts.has(id), id, 'unknown or duplicate lift')
@@ -179,10 +213,23 @@ export function buildNetwork(catalog, survey, sample, packs) {
       check(distance(from.point, points[0]) <= 26, id, 'boarding area too far from lower station')
       check(distance(to.point, points.at(-1)) <= 48, id, 'exit too far from upper station')
       check(exit && exit.from === to, id, 'exit must start at the upper node')
+      check(Array.isArray(stops) && new Set(stops).size === stops.length, id, 'expected distinct stops')
       const lift = { id, number: lifts.size + 1, name: entry.name, type, points, from, to, exit, rise: to.height - from.height }
+      if (returnExit !== undefined || stops.length) lift.multiple = true
       lifts.set(id, lift)
-      from.lifts.push(lift)
-      to.arrivals.push(lift)
+      connect(lift)
+      if (returnExit !== undefined) {
+        const back = edges.get(returnExit)
+        check(back && back.from === from, id, 'returnExit must start at the lower node')
+        check(distance(to.point, points.at(-1)) <= 26, id, 'boarding area too far from upper station')
+        lift.direction = 'uphill'
+        connect({ ...lift, from: to, to: from, exit: back, points: points.slice().reverse(), rise: -lift.rise, direction: 'downhill' })
+      }
+      for (const ref of stops) {
+        const stop = node(id, ref)
+        check(stop !== from && stop !== to, id, 'expected an intermediate stop')
+        connect({ ...lift, from: stop, points: onward(id, points, stop.point), rise: to.height - stop.height })
+      }
     }
   }
   const exit = edges.get(area.restaurant?.exit)
@@ -190,14 +237,16 @@ export function buildNetwork(catalog, survey, sample, packs) {
   if (restaurant) features.push(restaurant)
   function boarding(e, n, preferred) {
     let nearest = null, best = Infinity
-    for (const l of lifts.values()) {
+    for (const l of queues) {
       const [x, y] = l.from.point
       const d = hypot(x - e, y - n)
       if (d > 22 || hypot(e - l.points[0][0], n - l.points[0][1]) > 33) continue
-      if (l.id === preferred) return l
-      if (d < best) {
+      // Prefer the selected service across the full 22 m boarding area,
+      // then choose its closest station when two queues overlap.
+      const score = l.id === preferred ? d - 23 : d
+      if (score < best) {
         nearest = l
-        best = d
+        best = score
       }
     }
     return nearest
@@ -207,7 +256,7 @@ export function buildNetwork(catalog, survey, sample, packs) {
   if (hike) for (const lift of hike.col.arrivals) lift.hike = hike.name
   const departure = id => id === hike?.id ? hike : edges.get(id)
   return {
-    catalog, pistes, nodes, edges, lifts, hike, departure, restaurant, landmarks, features, villages, sites: [...landmarks, ...features],
+    catalog, pistes, nodes, edges, lifts, queues, hike, departure, restaurant, landmarks, features, villages, sites: [...landmarks, ...features],
     locate: spatialIndex(edges), boarding,
   }
 }

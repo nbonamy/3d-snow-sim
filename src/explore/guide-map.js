@@ -83,7 +83,7 @@ export function miniMap(canvas, r, route, target, partner) {
       ctx.setLineDash([])
     } else line(ctx, edge.points, pixel, '#fff', 4)
   }
-  for (const lift of network.lifts.values()) {
+  for (const lift of network.queues) {
     if (range(r.x, r.s, lift.from.point) < 510)
       marker(ctx, ...pixel(lift.from.point), lift === target, 8)
   }

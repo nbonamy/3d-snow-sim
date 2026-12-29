@@ -40,8 +40,16 @@ export function directions(edge, target, atExit = false) {
 
 export function hint(graph, edge) {
   const preferred = graph.lifts.get(area.liftHints[edge.id])
-  if (preferred) return preferred
+  if (preferred) return liftGoal(preferred, edge.to)
   return search(edge.to, n => n.lifts.length > 0)?.destination.lifts[0]
+}
+
+// Choose the first reachable queue for the lift's single search result.
+// The individual stations can still be selected directly on the map.
+export function liftGoal(lift, from) {
+  if (!lift.multiple || !from) return lift
+  const matches = queue => queue.id === lift.id
+  return search(from, n => n.lifts.some(matches))?.destination.lifts.find(matches) ?? lift
 }
 
 export function pisteGoals(graph) {

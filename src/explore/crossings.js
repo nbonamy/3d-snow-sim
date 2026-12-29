@@ -38,7 +38,7 @@ function clear(network, { e, n, radius, de, dn, side, span, lip }) {
     return along < span + 4 && across > -blend - 4 && across < lip + blend + 4
   }
   if (network.sites.some(site => distance(site.at) < radius + (site.clearance ?? 12))) return false
-  for (const { from, to, points } of network.lifts.values()) {
+  for (const { from, to, points } of network.queues) {
     if (distance(from.point) < radius + 22 || distance(to.point) < radius + 22) return false
     if (points.some(nearSupport)) return false
   }

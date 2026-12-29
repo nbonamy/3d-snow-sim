@@ -51,9 +51,11 @@ export function recordSnow(r, piste, bank, inside) {
     log.piste = piste
     log.length = 0
   }
-  // Crossing another run or skiing past a sign is not a visit.
+  // Keep measuring through the 30 m sector goal even when a short piste
+  // earns its visit sooner. Count only one continuous stretch per piste.
   if (piste && log.length < pisteMetres) {
+    const goal = r.course?.network?.pistes?.[piste]?.visitMetres ?? pisteMetres
     log.length += distance
-    if (log.length >= pisteMetres) log.pistes.add(piste)
+    if (log.length >= goal) log.pistes.add(piste)
   }
 }

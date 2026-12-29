@@ -1,6 +1,6 @@
 import { resort as area } from '../config.js'
 import './navigation.css'
-import { directions, hint, nextTurn, pisteGoals } from './routing.js'
+import { directions, hint, liftGoal, nextTurn, pisteGoals } from './routing.js'
 import { largeMap, miniMap } from './guide-map.js'
 import { mapView } from './map-view.js'
 import { overview, grades } from './atlas.js'
@@ -60,7 +60,8 @@ export function navigation(canvas, rider, reset, teleport) {
     const edge = snow ? network.hike : network.edges.get(r.line)
     if (last !== r || leg !== r.leg) {
       if (last !== r) unvisited.checked = false
-      if (last !== r || target?.exit?.id === r.exit) pinned = false
+      if (last !== r || target?.exit?.id === r.exit ||
+        (target?.multiple && network.queues.some(q => q.id === target.id && q.exit.id === r.exit))) pinned = false
       last = r
       leg = r.leg
       active = null
@@ -141,7 +142,8 @@ export function navigation(canvas, rider, reset, teleport) {
         icon.querySelector('path').setAttribute('d', liftPaths[lift.type])
         icon.setAttribute('aria-label', liftTypes[lift.type])
       }
-      const label = walk ? walk.label : dining ? 'Lunch at ' + r.course.network.restaurant.name : 'Take ' + lift.name
+      const label = walk ? walk.label : dining ? 'Lunch at ' + r.course.network.restaurant.name
+        : 'Take ' + lift.name + (lift.direction ? ' ' + lift.direction : '')
       if (action.textContent !== label) action.textContent = label
     }
     miniMap(canvas, r, route, target, partner)
@@ -155,12 +157,12 @@ export function navigation(canvas, rider, reset, teleport) {
     const plan = teleporting ? [] : directions(active, item, atExit(r, active))
     const transfers = plan.filter(s => !s.segments)
     mapHint.hidden = !!transfers.length || !!plain(search.value) || view.zoom > 1 || !items.length
-    const key = transfers.map(s => s.id).join(' ')
+    const key = transfers.map(s => s.id + '/' + s.from.id).join(' ')
     if (connections.dataset.route !== key) {
       connections.dataset.route = key
       connections.replaceChildren(...transfers.map(lift => {
         const stop = document.createElement('li')
-        stop.textContent = lift.name
+        stop.textContent = lift.name + (lift.direction ? ' ' + lift.direction : '')
         return stop
       }))
     }
@@ -195,7 +197,7 @@ export function navigation(canvas, rider, reset, teleport) {
       const detail = document.createElement('small')
       const [, name, colour] = option.exit?.sign ?? []
       button.textContent = option.name
-      detail.textContent = sectors[option.id.split('/')[0]] + ' · ' + (name ?? option.colour)
+      detail.textContent = sectors[option.id.split('/')[0]] + ' · ' + (name ?? option.colour ?? liftTypes[option.type])
       button.style.borderLeftColor = grades[colour ?? option.colour]
       button.append(detail)
       button.onclick = () => select(option)
@@ -228,8 +230,9 @@ export function navigation(canvas, rider, reset, teleport) {
     const visits = pistes ? day.pistes : day.lifts
     $('#show-lifts small').textContent = day.lifts.size + '/' + network.lifts.size
     $('#show-pistes small').textContent = day.pistes.size + '/' + Object.keys(network.pistes).length
+    const from = atExit(r, active) ? active.from : active?.to
     const destinations = teleporting ? (pistes ? r.course.travel.pistes : r.course.travel.lifts)
-      : (pistes ? pisteGoals(network) : [...network.lifts.values()])
+      : (pistes ? pisteGoals(network) : [...network.lifts.values()].map(lift => liftGoal(lift, from)))
     const needle = plain(search.value)
     items = destinations.filter(item => {
       if (unvisited.checked && visits.has(item.id)) return false
@@ -243,10 +246,13 @@ export function navigation(canvas, rider, reset, teleport) {
     allowed = pistes ? new Set(items.map(item => item.id)) : null
     mapHint.textContent = teleporting
       ? pistes ? 'Pick a point on a piste' : unvisited.checked ? 'Pick a lift top' : 'Pick a lift top or a point on a piste'
-      : pistes ? 'Pick a piste start for directions' : 'Pick a lift base for directions'
-    for (const item of items) {
+      : pistes ? 'Pick a piste start for directions' : 'Pick a boarding point for directions'
+    const listed = new Set(items.map(item => item.id))
+    for (const item of teleporting || pistes ? items : network.queues.filter(q => listed.has(q.id))) {
       if (!groups.has(item.from)) groups.set(item.from, [])
       groups.get(item.from).push(item)
+    }
+    for (const item of items) {
       const area = network.catalog.sectors[item.id.split('/')[0]]
       const button = document.createElement('button')
       button.dataset[pistes ? 'piste' : 'lift'] = item.id
@@ -260,7 +266,8 @@ export function navigation(canvas, rider, reset, teleport) {
       }
       const detail = document.createElement('small')
       const location = teleporting ? Math.round(item.from.height).toLocaleString('en-US') + ' m' : distance(range(r, item))
-      detail.textContent = area + ' · ' + (item.colour ?? liftTypes[item.type]) + ' · ' + location
+      const direction = !teleporting && item.direction ? ' ' + item.direction : ''
+      detail.textContent = area + ' · ' + (item.colour ?? liftTypes[item.type]) + direction + ' · ' + location
       if (pistes) button.style.borderLeft = '6px solid ' + grades[item.colour]
       button.append(detail)
       button.onclick = () => select(item)

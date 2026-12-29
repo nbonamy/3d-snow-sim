@@ -65,10 +65,10 @@ function reviewProgress(input) {
   const total = row('Photos', current.photos.length, input.photos.length, current.photos.length)
   const lists = {
     stars: 'Stars', pistes: 'Pistes', blacks: 'Black pistes', lifts: 'Lifts',
-    secrets: 'Hideouts', guests: 'Encounters', photos: 'Photo sectors',
+    secrets: 'Hideouts', guests: 'Encounters', photos: 'Photo sectors', photoTargets: 'Photo targets',
   }
   for (const [id, label] of Object.entries(lists)) {
-    if (after[id].length > before[id].size) row(label, before[id].size, from[id].size, after[id].length)
+    if (before[id] && after[id].length > before[id].size) row(label, before[id].size, from[id].size, after[id].length)
   }
   const metres = n => Math.floor(n).toLocaleString('en-US') + ' m'
   for (const [id, label] of Object.entries({ vertical: 'Vertical', powder: 'Off piste', tour: 'Sectors', ...(area.stadium && { [area.stadium.id]: 'Gates' }) })) {
