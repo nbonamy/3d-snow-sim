@@ -187,8 +187,34 @@ badges: {
 
 - Stable progress sets include `pistes`, `blacks`, `lifts`, `photos`, `photoTargets`, `rides`, `stars`, `guests`, `secrets`, `bumps` and `stamps`. A combination is evaluated from the matching set and ID. Use a unique lowercase badge ID. The [Passport tests](../tests/passport.test.js) cover reloads and import.
 - `trails` maps sector IDs to `[edge, metres, offset, jump]` entries. Prefix local edge names automatically or supply a full edge ID. One star per edge. Positive offsets are skier’s right. `places` holds at most one secret per sector with `sector`, `name`, `spot`, `point`, `clue` and a model key from [hideouts.js](../src/explore/adventure/hideouts.js). `hints` maps each full star edge and secret sector ID to `[pisteName, roundedAltitude]`.
-- `sideHits` supplies `{edge, at, side, altitude}` per piste. `stadium` supplies `{id, name, edge, poles, gates}`. Gates are distance and signed offset pairs. `sprint` specifies `first` and `last` lift hints, `seconds` and a destination label.
+- `sideHits` supplies `{edge, at, side, altitude}` per piste. `sprint` specifies `first` and `last` lift hints, `seconds` and a destination label.
 - A `hike` links a `pass` node to a named `summit` in `peaks`. The walkers use optional `approaches` and a common `crest` relative to the pass, plus `top` relative to the summit. The descent runs through absolute `bowl` coordinates to the start of `returnEdge`. Set `home` to a lift ID, `finish` to a piste ID and `badge` to a unique challenge ID. See [the working example](../tests/mountain.js), [route](../src/explore/hike.js) and [walkers](../src/explore/hikers.js).
 - For lunch, supply a `restaurant` with a name, location, exit edge and one to six `dishes`. Give the entrance node an incoming ski edge. Add `ardoise.webp` for the menu board and `plates.webp` for a 2 by 3 sheet of dishes in menu order, under the resort’s public data directory. Supply a `tableView(course, camera)` builder in the game entry. Omit activities without local evidence.
 - Keep stored IDs stable and list old ride keys in `retiredRides` for a lossless backup. Only the two playable rides count toward the ride badge. The backup format includes the resort ID and rejects files from another area.
 - Vite serves local rooms. A static copy also supports two tabs through a SharedWorker. Never assign a second resort the same ID or API namespace. Stub analytics in browser tests and leave production infrastructure out of the repository.
+
+## Explore slaloms
+
+Mark each training piste with `training: true` in the catalog. Keep an existing `stadium` and list additional scored courses in `stadiums`, or supply just the array. Include the same definitions in the game and backup pages.
+
+```js
+stadium: {
+  id: 'ridge', name: 'Ridge', edge: 'upper/ridge',
+  gates: [[30, -2], [80, 3]],
+  poles: ['upper/practice'],
+  practice: {
+    'upper/first': [[20, 2], [70, -3]],
+    'upper/last': [[25, -2], [73, 3]],
+  },
+},
+stadiums: [{
+  id: 'glade', name: 'Glade', edge: 'upper/glade',
+  gates: [[30, 2], [60, -3], [95, 2]], finish: 124,
+}],
+```
+
+Each scored course needs a unique edge and a stable lowercase ID. The ID names its badge and its best gate count in Passport. Override the card with `badges[id]`. Crossing the finish records the best single descent. Earning the badge requires every gate and the finish in that descent. After `configureResort`, `resort.gateChallenges` lists all scored courses, starting with `stadium` when supplied.
+
+Each pair is `[metresAlongEdge, insidePoleOffset]`. Use increasing distances and nonzero offsets, negative to the skier’s left and positive to the right. The other post sits 7 m farther out. Set `finish` in metres from the start of the edge, after the last gate. By default the finish sits 47 m before the end of the piste, or 24 m before the edge ends if the piste continues. Check both posts of each gate and the finish with [trainingLines](../src/explore/stadium.js). A scored layout that overlaps another edge at a post raises an error.
+
+For unscored training, `practice` maps edge IDs to the same gate pairs. An empty array leaves that edge free of gates. Unlisted edges keep automatic gates. Only the last edge of a practice piste gets a finish. List **piste IDs** in `poles` to use single poles and an inflatable finish arch.

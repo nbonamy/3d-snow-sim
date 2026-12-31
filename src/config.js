@@ -4,6 +4,40 @@ import { validateInstallations } from './explore/lift-specs.js'
 // or network is touched when registering a resort or running a Node tool.
 export let resort
 
+// Stadium IDs are also v1 Passport keys and progress notification types.
+function gateChallenges({ stadium, stadiums = [] }) {
+  if (!Array.isArray(stadiums)) throw Error('Expected a list of stadiums')
+  const courses = stadium ? [stadium, ...stadiums] : stadiums
+  const ids = new Set(['vertical', 'powder', 'tour', 'stars', 'secrets', 'guests', 'photos', 'rides',
+    'pistes', 'blacks', 'lifts', 'stamps', 'bumps', 'badge', 'star', 'bump', 'jump', 'constructor'])
+  const edges = new Set()
+  function layout(edge, gates) {
+    if (typeof edge !== 'string' || !edge.trim() || edges.has(edge) || !Array.isArray(gates))
+      throw Error('Invalid or duplicate stadium edge ' + edge)
+    edges.add(edge)
+    let last = 0
+    for (const pair of gates) {
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isFinite) || pair[0] <= last || !pair[1])
+        throw Error('Invalid stadium gate on ' + edge)
+      last = pair[0]
+    }
+    return last
+  }
+  for (const course of courses) {
+    const { id, name, edge, gates, finish, practice = {}, poles = [] } = course ?? {}
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || ids.has(id) || typeof name !== 'string' || !name.trim())
+      throw Error('Invalid or duplicate stadium ' + id)
+    ids.add(id)
+    const last = layout(edge, gates)
+    if (!last || (finish !== undefined && (!Number.isFinite(finish) || finish <= last)))
+      throw Error('Expected gates before the finish on ' + edge)
+    if (!practice || typeof practice !== 'object' || Array.isArray(practice) || !Array.isArray(poles))
+      throw Error('Invalid practice layout for ' + id)
+    for (const [lane, turns] of Object.entries(practice)) layout(lane, turns)
+  }
+  return courses
+}
+
 export function configureResort(input) {
   if (resort) throw Error('A resort is already configured for this page')
   if (!input || !/^[a-z][a-z0-9-]*$/.test(input.id) || !input.name?.trim()) throw Error('Invalid resort identity')
@@ -43,7 +77,7 @@ export function configureResort(input) {
   resort = Object.freeze({
     country: '', data: input.id, hints: {}, peaks: [], villages: [], prominent: [], links: {}, decorations: {},
     installations: {}, sideHits: {}, traffic: {}, liftHints: {}, badges: {}, ...input,
-    tour, defaultStart, classic: Object.keys(tour)[0], places, trails, photoTargets,
+    tour, defaultStart, classic: Object.keys(tour)[0], places, trails, photoTargets, gateChallenges: gateChallenges(input),
   })
   return resort
 }

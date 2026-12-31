@@ -83,6 +83,12 @@ export const withAccess = {
   starts: [{ ...area.starts[0], type: 'funicular' }, area.starts[1]],
 }
 
+export const withStadiums = {
+  ...area,
+  stadium: { id: 'field', name: 'Field', edge: 'upper/descent', gates: [[30, -2], [80, 3]] },
+  stadiums: [{ id: 'river', name: 'River', edge: 'lower/descent', gates: [[18, 2], [36, -3], [54, 2]], finish: 72 }],
+}
+
 export const withPhotos = {
   ...pistesOnly,
   encounters: [{
@@ -153,6 +159,7 @@ export function fixture(resort = area) {
     }
     const colour = i ? 'blue' : 'green'
     catalog.pistes[piste] = { name: start.piste, colour }
+    if ([resort.stadium, ...(resort.stadiums ?? [])].some(c => c?.edge === departure)) catalog.pistes[piste].training = true
     overview.pistes.push([piste, colour, [start.at, [5000, 5000 + 3000 * i]]])
     const dir = 'sectors/' + id
     mkdirSync('public/test/' + dir, { recursive: true })

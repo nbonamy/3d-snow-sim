@@ -71,9 +71,12 @@ function reviewProgress(input) {
     if (before[id] && after[id].length > before[id].size) row(label, before[id].size, from[id].size, after[id].length)
   }
   const metres = n => Math.floor(n).toLocaleString('en-US') + ' m'
-  for (const [id, label] of Object.entries({ vertical: 'Vertical', powder: 'Off piste', tour: 'Sectors', ...(area.stadium && { [area.stadium.id]: 'Gates' }) })) {
+  for (const [id, label] of Object.entries({ vertical: 'Vertical', powder: 'Off piste', tour: 'Sectors' })) {
     const display = id === 'vertical' || id === 'powder' ? metres : n => n
     if (after[id] > before[id]) row(label, display(before[id]), display(from[id]), display(after[id]))
+  }
+  for (const { id, name } of area.gateChallenges) {
+    if (after[id] > before[id]) row(area.gateChallenges.length === 1 ? 'Gates' : name + ' · Gates', before[id], from[id], after[id])
   }
   for (const [id, label] of Object.entries(rideNames)) {
     const value = book => book.rides.has(id) ? 'Done' : metres(book.rideMetres[id])

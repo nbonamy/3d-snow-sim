@@ -10,6 +10,7 @@ const data = {
 }
 
 test('bad area data cannot publish an ambiguous or broken start list', () => {
+  const stadium = { id: 'ridge', name: 'Ridge', edge: 'village-2000/descent', gates: [[30, 2], [60, -3]] }
   for (const settings of [
     { id: 'bad/path' }, { starts: [] }, { starts: [data.starts[0], data.starts[0]] },
     { links: { wrong: 'gone' } }, { defaultStart: 'missing' }, { sectors: {} },
@@ -18,6 +19,13 @@ test('bad area data cannot publish an ambiguous or broken start list', () => {
     { installations: { detachable: { Ridge: 9 } } }, { installations: { cabins: { Hill: 'typo' } } },
     { installations: { cabins: { Hill: ['green'] } } },
     { restaurant: { dishes: [] } }, { restaurant: { dishes: Array(7).fill('Soup') } },
+    { stadiums: {} }, { stadiums: [null] },
+    { stadium, stadiums: [{ ...stadium, id: 'field' }] },
+    { stadium, stadiums: [{ ...stadium, edge: 'village-2000/field' }] },
+    ...[{ id: 'stars' }, { id: 'tour' }, { id: 'jump' }, { name: '' }, { edge: '' }, { gates: [] },
+      { gates: [[0, 3]] }, { gates: [[30, 0]] }, { gates: [[30, NaN]] }, { gates: [[50, 3], [40, -2]] },
+      { finish: 60 }, { finish: '90' }, { practice: [] }, { practice: { [stadium.edge]: [] } },
+      { practice: { 'village-2000/field': [[10, 0]] } }].map(change => ({ stadiums: [{ ...stadium, ...change }] })),
     { photoTargets: [] }, { photoTargets: { '': { at: [1, 2] } } },
     ...[null, {}, { at: [2] }, { at: [2, NaN] }, { at: [2, 1], height: -0.5 },
       { at: [2, 1], encounter: 'edge' }, { encounter: '' }, { encounter: 'edge', from: -1 },
@@ -25,19 +33,25 @@ test('bad area data cannot publish an ambiguous or broken start list', () => {
   ]) assert.throws(() => configureResort({ ...data, ...settings }))
 })
 
-test('links and saved stamps can identify a numbered village', async () => {
-  const resort = configureResort(data)
+test('links, saved stamps and a standalone slalom can identify a numbered village', async () => {
+  const id = 'village-2000/descent'
+  const course = { id: 'sprint', name: 'School sprint', edge: id, gates: [[30, 2]] }
+  const resort = configureResort({ ...data, stadiums: [course] })
   assert.ok(Object.isFrozen(resort))
+  assert.deepEqual(resort.gateChallenges, [course])
   assert.equal(startFrom('?learning'), 'school')
   assert.equal(startFrom('?start=school'), 'school')
   assert.equal(startFrom('?start=unknown'), 'top')
   assert.throws(() => configureResort(data), /already configured/)
-  const { passport } = await import('../src/explore/adventure/passport.js')
+  const { passport, badges } = await import('../src/explore/adventure/passport.js')
+  const { remainingFor } = await import('../src/explore/adventure/remaining.js')
   const book = passport({ saved: '{"pistes":["village-2000/descent"]}' })
   assert.ok(book.earned('pistes'))
+  // There is no timed lift sprint here. This ID belongs to the slalom.
+  const hints = remainingFor(badges.find(b => b.id === course.id), book)
+  assert.deepEqual(hints.groups[0].items.map(t => t.name), ['Gate 1 · Right', 'Cross the finish'])
   const { buildNetwork } = await import('../src/explore/graph.js')
-  const id = 'village-2000/descent'
-  const network = buildNetwork({ sectors: data.sectors, pistes: { [id]: { name: 'Descent', colour: 'blue' } }, lifts: {} }, {}, () => 1800, {
+  const network = buildNetwork({ sectors: data.sectors, pistes: { [id]: { name: 'Descent', colour: 'blue', training: true } }, lifts: {} }, {}, () => 1800, {
     'village-2000': {
       nodes: { 'village-2000/ridge': [0, 0], 'village-2000/base': [0, 200] },
       edges: [{ id, from: 'village-2000/ridge', to: 'village-2000/base', width: 25, piste: id }], lifts: [],

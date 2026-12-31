@@ -6,6 +6,7 @@ import { album } from './photos.js'
 import { passportKey as key } from './storage.js'
 import { emblem, glyph } from './emblems.js'
 import { grades } from '../atlas.js'
+import { stadiumById } from '../stadium.js'
 import { inventory, remainingFor, remainingLabel } from './remaining.js'
 import './collection.css'
 
@@ -16,7 +17,8 @@ function rewardText(event) {
   const { type, name, icon, jump, count, total } = event
   if (type === 'badge') return [icon, 'Badge earned', name]
   if (type === 'bump') return ['bank', name, count + ' / ' + total + ' side hits']
-  if (type === area.stadium?.id) return ['gates', area.stadium.name, count + ' / ' + total + ' gates']
+  const stadium = stadiumById(type)
+  if (stadium) return ['gates', stadium.name, count + ' / ' + total + ' gates']
   return [jump ? 'jump' : 'star', jump ? 'Jump star' : 'Star collected', number(count) + ' / ' + stars.length + ' stars']
 }
 
@@ -116,7 +118,7 @@ export function collection(reset, chime) {
     header.id = 'remaining-head'
     header.innerHTML = '<button id="remaining-back" aria-describedby="remaining-title">‹ Badges</button><b id="remaining-title"></b>'
     const current = badge.id === 'tour' ? book.outing?.tour.size ?? 0 : badge.value(data)
-    const count = badge.goal > 1 && !badge.unit && badge.id !== area.stadium?.id
+    const count = badge.goal > 1 && !badge.unit && !stadiumById(badge.id)
     header.lastElementChild.textContent = badge.name + (count ? ' · ' + (badge.goal - current) + ' left' : '')
     const back = header.firstElementChild
     back.onclick = () => {
@@ -198,7 +200,7 @@ export function collection(reset, chime) {
       row.dataset.badge = b.id
       row.className = earned ? 'earned' : 'missing'
       const status = earned ? 'Earned' : 'Missing'
-      const best = !earned && ['tour', 'vertical', area.stadium?.id].includes(b.id)
+      const best = !earned && (b.id === 'tour' || b.id === 'vertical' || stadiumById(b.id))
       const progress = b.id === 'rides' ? rideProgress() :
         b.goal > 1 ? `<div class="goal"><progress max="${b.goal}" value="${have}" aria-label="${b.name}"></progress>
         <span>${best ? 'Best ' : ''}${number(have)} / ${number(b.goal)} ${b.unit}</span></div>` : ''

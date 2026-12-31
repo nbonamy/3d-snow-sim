@@ -6,19 +6,33 @@ const blue = [0.015, 0.175, 0.64, 8]
 const red = [0.94, 0.027, 0.047, 8]
 const navy = [0.008, 0.032, 0.113, 8]
 const gold = [1.24, 0.65, 0.009, 8]
-const stadium = area.stadium
-const gates = stadium?.gates ?? []
 const sides = [-1, 1]
+const courses = new Map(area.gateChallenges.map(c => [c.edge, c]))
+const practice = new Map(area.gateChallenges.flatMap(c => Object.entries(c.practice ?? {})))
+const polePistes = new Set(area.gateChallenges.flatMap(c => c.poles ?? []))
 
-export const gateCount = gates.length
-export const gateTurns = gates.map(([, offset]) => offset > 0 ? 'Right' : 'Left')
+export const stadiumById = id => area.gateChallenges.find(c => c.id === id)
+export const turnsFor = course => course.gates.map(([, offset]) => offset > 0 ? 'Right' : 'Left')
+
+// Keep the original single-course exports for resort tools.
+export const gateTurns = area.stadium ? turnsFor(area.stadium) : []
+export const gateCount = gateTurns.length
 
 export function trainingLines(network, ground, edges = network.edges.values()) {
   const result = []
   for (const edge of edges) {
-    if (!edge.training) continue
-    const poles = stadium?.poles?.includes(edge.piste)
+    const stadium = courses.get(edge.id)
+    const gates = stadium?.gates ?? practice.get(edge.id)
+    if (!edge.training) {
+      if (gates) throw Error('Expected a training piste for ' + edge.id)
+      continue
+    }
+    const poles = polePistes.has(edge.piste)
     const last = !edge.to.out.some((next) => next.piste === edge.piste)
+    const finish = stadium?.finish ?? edge.length - (last ? 47 : 24)
+    const end = stadium || last ? finish : edge.length
+    if (gates && (finish > edge.length || gates.at(-1)?.[0] >= end))
+      throw Error('Check gate and finish distances on ' + edge.id)
     function mark(s, kind, right, offsets) {
       const centre = edge.at(s)
       const posts = offsets.map((offset) => {
@@ -26,28 +40,30 @@ export function trainingLines(network, ground, edges = network.edges.values()) {
         const n = centre.n - offset * Math.sin(centre.bearing)
         return { e, n, h: ground(e, n), offset }
       })
-      // Leave space for neighbouring pistes and cut through at junctions.
-      if (posts.some((p) => network.locate(p.e, p.n)?.edge !== edge)) return
+      // Automatic markers can give way at junctions. A missing scored gate
+      // or finish would make its badge impossible to earn.
+      if (posts.some((p) => network.locate(p.e, p.n)?.edge !== edge)) {
+        if (stadium) throw Error('Blocked ' + kind + ' on ' + edge.id + ' at ' + s + ' m')
+        return
+      }
       result.push({ ...centre, edge, s, kind, poles, right, posts })
     }
-    const step = poles ? 14 : 25
-    const finish = edge.length - (last ? 47 : 24)
-    if (edge.id === stadium?.edge) {
+    if (gates) {
       for (const [d, inside] of gates) {
         mark(d, 'gate', inside > 0, [inside, inside + Math.sign(inside) * 7])
       }
-      mark(finish, 'finish', false, [-7, 7])
-      continue
+    } else {
+      const step = poles ? 14 : 25
+      let right = false
+      for (let d = 31; d < finish - (last ? 22 : 0); d += step) {
+        const sign = right ? 1 : -1
+        const inner = poles ? 2.8 : 3.3
+        const outer = Math.min(edge.width / 2 - 2, 11)
+        mark(d, 'gate', right, [sign * inner, -sign * outer])
+        right = !right
+      }
     }
-    let right = false
-    for (let d = 31; d < finish - (last ? 22 : 0); d += step) {
-      const sign = right ? 1 : -1
-      const inner = poles ? 2.8 : 3.3
-      const outer = Math.min(edge.width / 2 - 2, 11)
-      mark(d, 'gate', right, [sign * inner, -sign * outer])
-      right = !right
-    }
-    if (last) mark(finish, 'finish', false, [-7, 7])
+    if (stadium || last) mark(finish, 'finish', false, [-7, 7])
   }
   return result
 }
@@ -55,24 +71,27 @@ export function trainingLines(network, ground, edges = network.edges.values()) {
 // Use the very same gate planes as the flags. Interpolate the lateral
 // crossing point so a slow frame near a pole counts the right side.
 export function gateRun(r) {
+  const stadium = courses.get(r.line)
+  if (!stadium) return null
   const { network, ground } = r.course
   const lines = trainingLines(network, ground, [network.edges.get(r.line)])
   let x = r.x, s = r.s, next = 0
   const cleared = new Set()
   const run = {
-    cleared, total: gateCount, split: -Infinity, missed: '', update,
+    id: stadium.id, cleared, total: stadium.gates.length, split: -Infinity, missed: '', update,
     get hits() { return cleared.size },
     get passed() { return next },
   }
   function update() {
-    const gate = lines[next]
-    if (!gate) return
-    const { e, n, bearing, posts } = gate
-    const sin = Math.sin(bearing), cos = Math.cos(bearing)
-    const before = (e - x) * sin + (n - s) * cos
-    const after = (e - r.x) * sin + (n - r.s) * cos
     let finish
-    if (after <= 0) {
+    // A close finish can fall in the same sample as the last turn.
+    while (next < lines.length) {
+      const gate = lines[next]
+      const { e, n, bearing, posts } = gate
+      const sin = Math.sin(bearing), cos = Math.cos(bearing)
+      const before = (e - x) * sin + (n - s) * cos
+      const after = (e - r.x) * sin + (n - r.s) * cos
+      if (after > 0) break
       next++
       if (before > 0) {
         const f = before / (before - after)

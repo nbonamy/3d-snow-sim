@@ -1,12 +1,11 @@
 import { resort as area } from '../../config.js'
 import { rides } from '../../rides.js'
-import { gateCount, gateRun } from '../stadium.js'
+import { gateRun } from '../stadium.js'
 import { logFor, pisteMetres } from '../ski-day.js'
 import { places, stars, treasures } from './trail.js'
 
-const { sideHits, counts, hike, stadium, sprint, restaurant } = area
+const { sideHits, counts, hike, gateChallenges, sprint, restaurant } = area
 const sectors = Object.keys(area.sectors)
-const challenge = stadium?.id
 export const rideGoal = 5000
 export const tourTravel = hike ? ' Lifts and hikes keep the tour going.' : counts.lifts ? ' Lifts keep the tour going.' : ''
 
@@ -57,7 +56,8 @@ export const badges = [
   hike && badge(hike.badge, hike.name, 'Hike to ' + hike.summit + ' and ride down to ' + hike.destination + '.', 'boots'),
   badge('bumps', 'Side hits', 'Follow the tracks into powder. Carve back over each bump and land on the piste.', 'bank', banks.length, d => d.bumps.size),
   badge('vertical', 'Vertical madness', 'Descend 10,000 m in one outing.', 'drop', 10000, d => d.vertical, 'm'),
-  stadium && badge(challenge, stadium.name, `Clear all ${gateCount} gates and cross the finish at ${stadium.name} in one descent.`, 'gates', gateCount, d => d[challenge]),
+  ...gateChallenges.map(({ id, name, gates }) => badge(id, name,
+    `Clear all ${gates.length} gates and cross the finish at ${name} in one descent.`, 'gates', gates.length, d => d[id])),
   badge('blacks', 'Black diamond', `Ride ${pisteMetres} m in one stretch on each black piste unless a shorter target is listed.`, 'diamond', counts.blacks, d => d.blacks.size),
   badge('pistes', 'Trail master', `Ride ${pisteMetres} m in one stretch on each of the ${counts.pistes} official pistes unless a shorter target is listed.`, 'pistes', counts.pistes, d => d.pistes.size),
   badge('lifts', 'Lift collector', `Board all ${counts.lifts} lifts at their stations.`, 'lift', counts.lifts, d => d.lifts.size),
@@ -75,7 +75,10 @@ export const badges = [
 ].filter(Boolean)
 if (new Set(badges.map(b => b.id)).size !== badges.length) throw Error('Duplicate badge ID')
 
-const highScores = { ...(stadium && { [challenge]: gateCount }), tour: sectors.length, powder: 5000, vertical: 10000 }
+const highScores = {
+  ...Object.fromEntries(gateChallenges.map(c => [c.id, c.gates.length])),
+  tour: sectors.length, powder: 5000, vertical: 10000,
+}
 const known = {
   stars: stars.map(p => p.id), secrets: places.map(p => p.sector), photos: sectors, photoTargets,
   // Keep old mileage and stamps readable in v1 backups. Only the two playable rides count.
@@ -192,7 +195,7 @@ export function passport({ saved, changed = () => {}, notify = () => {} } = {}) 
       day.boardings = log.boardings
     }
     if (warp || day.line !== r.line) {
-      day.training = stadium && r.line === stadium.edge ? gateRun(r) : null
+      day.training = gateRun(r)
       day.line = r.line
       day.sector = sector(r)
     }
@@ -212,11 +215,12 @@ export function passport({ saved, changed = () => {}, notify = () => {} } = {}) 
       add('stamps', hike.badge)
     }
     if (day.training) {
+      const { id, total } = day.training
       const hits = day.training.update()
       if (hits != null) {
-        if (hits < gateCount || data[challenge] === gateCount) notify({ type: challenge, count: hits, total: gateCount })
-        if (hits > data[challenge]) {
-          data[challenge] = hits
+        if (hits < total || data[id] === total) notify({ type: id, count: hits, total })
+        if (hits > data[id]) {
+          data[id] = hits
           evaluate()
         }
       }

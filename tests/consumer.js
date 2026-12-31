@@ -5,13 +5,13 @@ import { build, preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import { snowEngine } from '@nbonamy/3d-engine-snow/vite.js'
 import { snowSim } from '../vite.js'
-import { area, fixture, pistesOnly, withAccess, withActivities, withPhotos } from './mountain.js'
+import { area, fixture, pistesOnly, withAccess, withActivities, withPhotos, withStadiums } from './mountain.js'
 
 const root = process.cwd()
 mkdirSync('.check', { recursive: true })
 // The ride clock advances by at most 100 ms per draw. Give full descents
 // extra wall time on software renderers while keeping UI waits short.
-const descent = { timeout: 30000 }
+const descent = { timeout: 90000 }
 
 async function smoke(resort, check) {
   const dir = mkdtempSync(resolve('.check/consumer-'))
@@ -161,6 +161,38 @@ async function access(page, url) {
   assert.equal(await page.textContent('#day-lifts'), '3')
 }
 
+async function slalom(page, url) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('test.passport.v1')) localStorage.setItem('test.passport.v1', '{"field":1}')
+  })
+  await page.goto(url + '?basic&start=lower')
+  await page.click('#discover-passport')
+  assert.match(await page.textContent('[data-badge=field]'), /Best 1 \/ 2/)
+  assert.match(await page.textContent('[data-badge=river]'), /Best 0 \/ 3/)
+  await page.click('[data-badge=river] button')
+  assert.equal(await page.textContent('#remaining-title'), 'River')
+  assert.deepEqual(await page.locator('#remaining-list li').allTextContents(),
+    ['Gate 1 · Right', 'Gate 2 · Left', 'Gate 3 · Right', 'Cross the finish'])
+  await page.click('#close-passport')
+  await page.click('#start')
+  // Coasting down the centre misses every offset gate but crosses the finish.
+  await page.waitForFunction(() => document.querySelector('#run-stat').textContent === '0 / 3 gates')
+  await page.waitForFunction(() => document.querySelector('#reward:not([hidden]) strong')?.textContent === '0 / 3 gates', null, descent)
+  assert.equal(await page.textContent('#reward small'), 'River')
+
+  await page.goto(url + 'passport/')
+  await page.waitForSelector('#import:enabled')
+  const file = { format: 'test-passport-and-photos/v1', raw: '{"field":2,"river":2}', photos: [] }
+  await page.setInputFiles('#file', { name: 'scores.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+  await page.waitForSelector('#review:visible')
+  const scores = await page.locator('tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].map(cell => cell.textContent)))
+  assert.deepEqual(scores.filter(([label]) => label.endsWith('Gates')),
+    [['Field · Gates', '1', '2', '2'], ['River · Gates', '0', '2', '2']])
+  assert.equal((await page.textContent('#badges')).trim(), 'Field')
+  await page.click('#apply')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('test.passport.v1')).river === 2)
+}
+
 async function photos(page, url) {
   const targets = () => page.evaluate(() => JSON.parse(localStorage.getItem('test.passport.v1')).photoTargets)
   async function shoot() {
@@ -262,4 +294,5 @@ await smoke(area, explore)
 await smoke(withActivities, activities)
 await smoke(pistesOnly, withoutLifts)
 await smoke(withAccess, access)
+await smoke(withStadiums, slalom)
 await smoke(withPhotos, photos)

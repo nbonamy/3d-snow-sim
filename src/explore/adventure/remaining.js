@@ -3,9 +3,9 @@ import { rideNames } from '../../rides.js'
 import { guests, rideGoal, tourTravel } from './passport.js'
 import { places, stars } from './trail.js'
 import { logFor, pisteMetres } from '../ski-day.js'
-import { gateTurns } from '../stadium.js'
+import { stadiumById, turnsFor } from '../stadium.js'
 const { sideHits } = area
-const { starts, hints, hike, stadium, restaurant, sprint } = area
+const { starts, hints, hike, restaurant, sprint } = area
 const sectors = Object.entries(area.sectors).map(([sector, name]) => ({ sector, name }))
 
 export const inventory = { blacks: 'black pistes', pistes: 'pistes', lifts: 'lifts', bumps: 'side hits' }
@@ -13,11 +13,12 @@ const labels = {
   tour: 'See missing sectors', postcards: 'See missing sectors', friends: 'See missing riders',
   hideouts: 'See missing places', rides: 'See remaining rides', air: 'See missing blue stars',
   constellation: 'See missing stars', first: 'Find a star', quarter: 'See available stars',
-  powder: 'See distance left', vertical: 'See vertical left', ...(stadium && { [stadium.id]: 'Check gates' }),
+  powder: 'See distance left', vertical: 'See vertical left',
   sprint: 'See next lift', ...(hike && { [hike.badge]: 'See next step' }), lunch: 'Find the restaurant',
   portrait: 'How to take a selfie', snap: 'See photo tips',
 }
 export function remainingLabel(id) {
+  if (stadiumById(id)) return 'Check gates'
   if (area.badges[id]?.items) return 'See remaining items'
   return inventory[id] ? 'See remaining ' + inventory[id] : labels[id] ?? 'Where to look'
 }
@@ -62,6 +63,19 @@ export function remainingFor({ id, goal }, { data, outing }, catalog) {
   const items = area.badges[id]?.items
   if (items) return one('Remaining items', items.filter(item => !data[item.set].has(item.id)))
   if (inventory[id]) return resortItems(id, data, catalog)
+
+  const stadium = stadiumById(id)
+  if (stadium) {
+    const run = outing?.training?.id === id ? outing.training : null
+    const rows = turnsFor(stadium).map((side, i) => ({
+      id: i + 1, name: 'Gate ' + (i + 1) + ' · ' + side,
+      detail: i < run?.passed ? 'Missed' : '',
+    })).filter(row => !run?.cleared.has(row.id))
+    rows.push({ id: 'finish', name: 'Cross the finish' })
+    return one(stadium.name, rows, run && run.passed > run.hits ?
+      'Try again from the top. You need all ' + goal + ' gates and the finish in one descent.' :
+      'Clear all ' + goal + ' gates in one descent. Find ' + stadium.name + ' under Teleport → Pistes.')
+  }
 
   if (id === 'postcards' || id === 'tour') {
     const photo = id === 'postcards'
@@ -121,18 +135,6 @@ export function remainingFor({ id, goal }, { data, outing }, catalog) {
     rows.push({ id: hike.finish, name: 'Reach ' + hike.destination, detail: 'Follow the powder tracks and gold dashes. You can rejoin the tracks if you stray.' })
     return one('Route to ' + area.sectors[hike.finish.split('/')[0]], rows)
   }
-  if (id === stadium?.id) {
-    const run = outing?.training
-    const rows = gateTurns.map((side, i) => ({
-      id: i + 1, name: 'Gate ' + (i + 1) + ' · ' + side,
-      detail: i < run?.passed ? 'Missed' : '',
-    })).filter(row => !run?.cleared.has(row.id))
-    rows.push({ id: 'finish', name: 'Cross the finish' })
-    return one(stadium.name, rows, run && run.passed > run.hits ?
-      'Try again from the top. You need all ' + goal + ' gates and the finish in one descent.' :
-      'Clear all ' + goal + ' gates in one descent. Find ' + stadium.name + ' under Teleport → Pistes.')
-  }
-
   if (id === 'portrait') return one('Selfie', [
     { id: 'camera', name: 'Open Photo mode', detail: 'Tap the camera or press F in Explore.' },
     { id: 'shutter', name: 'Choose Selfie', detail: 'Frame your rider, then tap the shutter or press Space.' },
