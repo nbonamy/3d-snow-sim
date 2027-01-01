@@ -65,7 +65,10 @@ export const pistesOnly = {
 
 export const withActivities = {
   ...area,
-  peaks: [{ name: 'Point', at: [100, -390], altitude: 2278 }],
+  peaks: [
+    { name: 'Point', at: [100, -390], altitude: 2278 },
+    { name: 'East', at: [90, -250], altitude: 2255 },
+  ],
   hike: {
     id: 'upper/bowl', name: 'The bowl', summit: 'Point', pass: 'upper/top', badge: 'bowl',
     approaches: [[[1, 0], [4, -10]]], crest: [[10, -20], [48, -54]], top: [[-6, 8], [0, 0]],

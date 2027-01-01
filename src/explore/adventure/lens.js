@@ -1,6 +1,6 @@
 import { resort } from '../../config.js'
 import { Vector3 } from 'three'
-import { unobstructed } from '../sightlines.js'
+import { unobstructed } from '@nbonamy/3d-engine-snow/lookout.js'
 
 const point = new Vector3()
 export function inFrame(camera, x, height, s) {

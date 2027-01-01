@@ -13,7 +13,9 @@ npm run smoke
 npm run smoke -- --webkit
 ```
 
-The [two-sector fixture](tests/mountain.js) runs with pistes alone, lifts, optional activities, a two-way funicular and a photo challenge with an animated skier. The browser checks exercise the public game and backup pages with local assets and an analytics stub.
+To test a sibling Snow Engine checkout, run `npm install --no-save --no-install-links @nbonamy/3d-engine-snow@file:../3d-engine-snow` after `npm ci`. The next `npm ci` restores the pinned engine.
+
+The [two-sector fixture](tests/mountain.js) runs with pistes alone, lifts, optional activities, a two-way funicular and a photo challenge with an animated skier. The browser checks exercise the mountain panorama, Photo mode, Passport and backup pages with local assets and an analytics stub.
 
 ## Build a resort
 

@@ -54,7 +54,7 @@ See [the two-sector example](../tests/mountain.js) and [input validation](../src
 | `defaultStart`, `links` | Start ID and optional query flag to start ID mapping. `?start=ID` also works. |
 | `project(e,n,z)`, `texture` | Function returning normalized map coordinates from east, north and elevation. Use one projection for all lines and pins. Landscape texture URL from `new URL('./relief.webp', import.meta.url).href`. |
 | `villages`, `prominent` | Optional map labels as `[name,u,v]` and priority start or lift IDs. |
-| `peaks` | Optional surveyed points with `name`, `at` and `altitude`. |
+| `peaks` | Optional summits with `name`, `at: [east, north]` in metres and the published `altitude` in metres. In clear daylight, **V** places pins on the rendered terrain and shows each visible summit’s published elevation. **F** keeps the same framing in Photo mode. |
 | `installations` | Key `fixed` and `detachable` by lift name with an integer from 1 to 8 seats. Use `cabins` by name for blue, red, green, white, graphite or egg. Full names take priority over short names that omit a prefix such as `TSD8` or `TCD10`. The default chair is a detachable six-seater and the default gondola is blue. `custom` lists IDs whose station models are supplied by the resort. [`singleTrams`](#valley-access) lists cable car IDs with one cabin per line. |
 | `decorations` | Builders keyed by sector, called with `(builder, site, sign, night, localGround)`. Local +Z faces the front of a site. |
 | `tour` | Optional classic course keyed by its ID, with terrain URL, texture URL, finish, signs, park and course settings. Set `public/setup/<id>.webp` and the matching overview line. Without a course the picker shows Explore alone. |

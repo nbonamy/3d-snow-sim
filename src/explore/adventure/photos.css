@@ -140,9 +140,6 @@
   #photo-zoom {padding:2px}
   #camera-controls #photo-zoom button {min-width:32px}
   #camera-controls #photo-home {display:none}
-  #peak-tools {gap:4px}
-  #peak-tools button {width:35px}
-  #peak-tools #back-to-snow {font-size:12px;padding:0 8px}
 }
 @media (pointer:coarse),(max-height:470px) {
   #photo-help {display:none}
