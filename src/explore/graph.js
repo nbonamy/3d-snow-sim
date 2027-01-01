@@ -57,6 +57,13 @@ function onward(id, points, [x, y]) {
   return [start, ...points.slice(index)]
 }
 
+export function nearSegment(p, e, n, radius) {
+  if (radius <= 0) return false
+  const x = e - p.e, y = n - p.n
+  const t = max(0, min(p.size, p.de * x + p.dn * y))
+  return (x - t * p.de) ** 2 + (y - t * p.dn) ** 2 < radius ** 2
+}
+
 // Index the actual lines, including the shoulders. Project onto a segment
 // rather than snapping to a vertex, even on long, sparsely surveyed straights.
 function spatialIndex(edges) {
@@ -74,9 +81,14 @@ function spatialIndex(edges) {
         }
     }
   }
+  // A narrower, nearer link can hide a wider run or another leg of a hairpin.
+  function onPiste(e, n, inset = 0) {
+    const segments = bins.get(key(cell(e), cell(n)))
+    return segments?.some(p => nearSegment(p, e, n, p.edge.width / 2 - inset)) ?? false
+  }
   // With no rider, return the nearest groomed surface, independent of travel.
   // With a rider, preserve a line through crossings until another fits better.
-  return (e, n, previous, heading) => {
+  function locate(e, n, previous, heading) {
     const segments = bins.get(key(cell(e), cell(n)))
     if (!segments) return null
     const moving = heading != null
@@ -104,6 +116,7 @@ function spatialIndex(edges) {
     }
     return hit ? { edge: hit.edge, s: along, distance: d, offset, bearing: hit.bearing } : null
   }
+  return { locate, onPiste }
 }
 
 export function buildNetwork(catalog, survey, sample, packs) {
@@ -257,6 +270,6 @@ export function buildNetwork(catalog, survey, sample, packs) {
   const departure = id => id === hike?.id ? hike : edges.get(id)
   return {
     catalog, pistes, nodes, edges, lifts, queues, hike, departure, restaurant, landmarks, features, villages, sites: [...landmarks, ...features],
-    locate: spatialIndex(edges), boarding,
+    ...spatialIndex(edges), boarding,
   }
 }

@@ -3,6 +3,7 @@ import { eggCabin, eggTower, installation, terminal } from '../explore/terminals
 import { groundLift } from '../explore/ground-lifts.js'
 import { partyAt, partyCount, passengers, seatWidth } from '../explore/lift-riders.js'
 import { cabinPaint } from '../explore/lift-specs.js'
+import { signboard } from './signboard.js'
 import { Matrix4 } from 'three'
 
 const { blue, red, graphite: dark, white: snow } = cabinPaint
@@ -127,18 +128,25 @@ function cabin(b, large, near, colour) {
 }
 
 // Each span is one parabolic sag between two real lift vertices. Sample the
-// ground along both ropes to keep chairs clear of convex slope breaks.
+// ground along each rope to keep carriers clear of convex slope breaks.
 export function spans(lift, ground) {
   const group = carrier[lift.type]
   const large = group === 'tram',
     surface = group === 'bars' || group === 'platters',
     chair = group === 'chair'
-  // Wide benches must pass the central mast and its safety padding.
-  const gauge = surface ? 1.65 : large ? 5.2 : chair ? max(2.45, installation(lift).seats * seatWidth / 2 + 0.75) : 2.76
+  // A separately surveyed shuttle has a single unsupported span on its
+  // own axis. Twin trams and circulating carriers use both sides.
+  const single = large && area.installations.singleTrams?.includes(lift.id)
+  const sides = single ? [1] : [-1, 1]
+  let gauge = 2.76
+  if (large) gauge = single ? 0 : 5.2
+  else if (surface) gauge = 1.65
+  else if (chair) gauge = max(2.45, installation(lift).seats * seatWidth / 2 + 0.75)
+  const survey = single && lift.points.length > 2 ? [lift.points[0], lift.points.at(-1)] : lift.points
   // Some OpenSkiMap tows consist of just two endpoints. Interpolate
   // supports on that exact alignment rather than raising both stations.
   const path = []
-  for (const p of lift.points) {
+  for (const p of survey) {
     const a = path.at(-1)
     if (surface && a && lift.id) {
       const count = ceil(hypot(p.e - a.e, p.n - a.n) / 85)
@@ -177,7 +185,7 @@ export function spans(lift, ground) {
     const baseline = surface ? 5.1 : large ? 10 : 7.45
     const checks = ceil(d / 4)
     for (let j = 0; j <= checks; j++)
-      for (const k of [-1, 1]) {
+      for (const k of sides) {
         const [x, y, z] = point(j / checks, k)
         // Lift the rope over a jump line, easing it down into the station.
         const margin = (lift.clearance ?? baseline) - baseline
@@ -189,7 +197,7 @@ export function spans(lift, ground) {
     line.push({ point, d, angle, start: length })
     length += d
   }
-  return { line, length, points, gauge, large, chair, surface, group }
+  return { line, length, points, gauge, sides, large, chair, surface, group }
 }
 
 export function lifts(b, course, panel, night) {
@@ -199,13 +207,17 @@ export function lifts(b, course, panel, night) {
   for (const lift of course.lifts) {
     // The resort supplies the railway and station models as scenery.
     if (lift.type === 'funicular') continue
-    // Different installations can share a name.
-    const sign = course.network ? (b, name, ...args) => panel(b, 'lift/' + lift.id, ...args) : panel
+    // Mount a shallow nameplate across the wall, clear of the terminal
+    // cladding. Different installations can share a name.
+    const sign = (b, name, x, y, z, width, height) => {
+      const key = course.network ? 'lift/' + lift.id : name
+      b.group(x, y, z, 0, () => signboard(b, panel, key, 0, 0.04, width, height, 0.2, dark, 0.025))
+    }
     if (lift.type === 'rope_tow' || lift.type === 'magic_carpet') {
       groundLift(b, lift, course.ground, sign)
       continue
     }
-    const { points, line, length, large, chair, gauge, surface, group } = spans(lift, course.ground)
+    const { points, line, length, large, chair, gauge, sides, surface, group } = spans(lift, course.ground)
     if (!line.length || !group) continue
     const spec = installation(lift)
     for (const [i, p] of points.entries()) {
@@ -222,7 +234,7 @@ export function lifts(b, course, panel, night) {
     for (const { point, d } of line) {
       const segments = ceil(d / 27)
       for (let i = 0; i < segments; i++)
-        for (const k of [-1, 1]) {
+        for (const k of sides) {
           const radius = large ? 0.092 : 0.055
           b.rod(point(i / segments, k), point((i + 1) / segments, k), radius, dark, radius, 4)
         }
@@ -235,10 +247,10 @@ export function lifts(b, course, panel, night) {
     const key = chair ? spec.seats : spec.colour ?? group
     if (!pools.has(key)) pools.set(key, { poses: [], capacity: 0, lines: 0 })
     const pool = pools.get(key)
-    pool.capacity += 2 * count
+    pool.capacity += sides.length * count
     pool.lines++
     ropes.push({
-      length, count, line, poses: pool.poses, large,
+      length, count, line, sides, poses: pool.poses, large,
       uphill: chair ? Math.sign(points.at(-1).z - points[0].z) : 0,
       offset: Math.round(length),
       speed: spec.colour === 'egg' ? 4 : surface ? 3.1 : large ? 8.2 : spec.type === 'fixed' ? 2.35 : chair ? 4.7 : 5.9,
@@ -279,10 +291,10 @@ export function lifts(b, course, panel, night) {
   return (model, e, n, t) => {
     for (const rope of ropes) {
       if (e < rope.left || e > rope.right || n < rope.low || n > rope.high) continue
-      const { line, length, count, poses, large, speed } = rope
+      const { line, length, count, sides, poses, large, speed } = rope
       // Cable cars shuttle in opposition. Detachable carriers circulate.
       const shuttle = large ? abs(1 - (0.18 + t * speed / length) % 2) : 0
-      for (const k of [-1, 1]) {
+      for (const k of sides) {
         let span = 0
         const progress = 0.22 + k * t * speed * count / length
         const passed = Math.floor(progress)

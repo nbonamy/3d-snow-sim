@@ -18,6 +18,7 @@ test('bad area data cannot publish an ambiguous or broken start list', () => {
     { installations: { fixed: { Hill: 2.5 } } }, { installations: { fixed: { Hill: 0 } } },
     { installations: { detachable: { Ridge: 9 } } }, { installations: { cabins: { Hill: 'typo' } } },
     { installations: { cabins: { Hill: ['green'] } } },
+    ...['upper/tram', [null], [''], ['upper/tram', 'upper/tram']].map(singleTrams => ({ installations: { singleTrams } })),
     { restaurant: { dishes: [] } }, { restaurant: { dishes: Array(7).fill('Soup') } },
     { stadiums: {} }, { stadiums: [null] },
     { stadium, stadiums: [{ ...stadium, id: 'field' }] },

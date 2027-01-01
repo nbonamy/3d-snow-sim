@@ -38,13 +38,17 @@ export function winner(me, other) {
 }
 
 // One integer for every physics tick. Eight bits of analog steering,
-// two per rotation axis and six buttons. The high byte holds a one-based
-// lift number and two one-shot actions in Explore. A map move uses
-// its own range since it replaces all other controls for that tick.
+// two per rotation axis and six buttons. Keep the original six lift bits
+// and the recovery, dining and map flags in place. Larger resorts carry
+// the rest of the lift number above those flags.
 const travelKey = 2 ** 26
-function pack({ turn = 0, spin = 0, flip = 0, brake, jump, tuck, drift, grab, switchStance, lift, recover, dine, teleport }) {
+const highLift = 2 ** 27
+function liftNumber(n) {
+  return ((n >> 18) & 63) + Math.floor(n / highLift) * 64
+}
+function pack({ turn = 0, spin = 0, flip = 0, brake, jump, tuck, drift, grab, switchStance, lift = 0, recover, dine, teleport }) {
   if (teleport) return travelKey + teleport
-  return (
+  return Math.floor(lift / 64) * highLift + (
     (127 + Math.round(127 * turn)) |
     ((1 + spin) << 8) |
     ((1 + flip) << 10) |
@@ -54,24 +58,24 @@ function pack({ turn = 0, spin = 0, flip = 0, brake, jump, tuck, drift, grab, sw
     (drift << 15) |
     (grab << 16) |
     (switchStance << 17) |
-    (lift << 18) |
+    ((lift & 63) << 18) |
     (recover << 24) |
     (dine << 25)
   )
 }
 function validKey(n, course) {
-  if (!Number.isInteger(n) || n < 0) return false
-  if (n >= travelKey) return !!course.network && !!course.travel.destination(n - travelKey)
+  if (!Number.isSafeInteger(n) || n < 0) return false
+  if (n & travelKey) return n < highLift && !!course.network && !!course.travel.destination(n - travelKey)
   return (
     (course.network || n < 2 ** 18) &&
-    ((n >> 18) & 63) <= (course.network?.lifts.size ?? 0) &&
+    liftNumber(n) <= (course.network?.lifts.size ?? 0) &&
     (n & 255) < 255 &&
     ((n >> 8) & 3) < 3 &&
     ((n >> 10) & 3) < 3
   )
 }
 function unpack(n) {
-  if (n >= travelKey) return { teleport: n - travelKey }
+  if (n & travelKey) return { teleport: n - travelKey }
   return {
     turn: ((n & 255) - 127) / 127,
     spin: ((n >> 8) & 3) - 1,
@@ -82,7 +86,7 @@ function unpack(n) {
     drift: !!(n & 32768),
     grab: !!(n & 65536),
     switchStance: !!(n & 131072),
-    lift: (n >> 18) & 63,
+    lift: liftNumber(n),
     recover: !!(n & (1 << 24)),
     dine: !!(n & (1 << 25)),
   }
@@ -318,7 +322,7 @@ export class Heat {
   opponent() {
     // Only repeat the held inputs. A lift or lunch tap lasts one tick.
     const preview = { ...this.other }
-    const held = this.peerKey >= travelKey ? pack({}) : this.peerKey & ((1 << 17) - 1) & ~8192
+    const held = this.peerKey & travelKey ? pack({}) : this.peerKey & ((1 << 17) - 1) & ~8192
     for (let i = 0; i < Math.min(this.tick - this.peerTick, 30); i++) simulate(preview, held)
     return preview
   }

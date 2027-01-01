@@ -2,8 +2,9 @@ import { resort as area } from '../config.js'
 import { BufferGeometry, CircleGeometry, Float32BufferAttribute } from 'three'
 import { labels as resortLabels } from '../explore/scenery.js'
 import { liftPaths } from '../explore/lift-signs.js'
-import { facades } from '../explore/valley.js'
+import { facades, rowsAboveFacades } from '../explore/valley.js'
 import { gateRadius } from '../courses.js'
+import { signboard } from './signboard.js'
 
 const colours = { blue: '#005bab', black: '#121924', red: '#ce1831', green: '#0b8453' }
 const dark = [0.035, 0.051, 0.07, 8],
@@ -13,7 +14,6 @@ const dark = [0.035, 0.051, 0.07, 8],
 const orange = [1.2, 0.17, 0.014, 8]
 
 // Two circular piste markers fit side by side in one rectangular sign cell.
-// The village facades keep their two reserved rows on the same 4096² texture.
 export function signLayout(columns, rows) {
   let slots = 0, spare
   return {
@@ -33,28 +33,48 @@ export function signLayout(columns, rows) {
   }
 }
 
-// A single original type atlas covers the piste, finish and lift names.
-export function signage(course, night) {
-  const c = document.createElement('canvas')
-  const columns = course.network ? 10 : 4
-  const rows = course.network ? 40 : 16
-  const scale = course.network ? 0.8 : 1
-  c.width = columns * 512 * scale
-  c.height = rows * 128 * scale
-  const g = c.getContext('2d')
-  g.scale(scale, scale)
+// Count distinct keys and paired piste markers before sizing the grid.
+// Each extra column makes the signs smaller on the same square texture.
+export function signAtlas(course) {
   const labels = new Map()
-  const layout = signLayout(columns, rows)
+  let rounds = 0
   function label(name, colour, icon, key = name) {
     if (labels.has(key)) return
+    labels.set(key, { name, colour, icon })
+    if (icon === 'round') rounds++
+  }
+  if (course.network) resortLabels(course.network, label)
+  else for (const [, name, colour] of course.settings.signs) label(name, colour, '↓')
+  for (const [, name] of course.settings.welcomes ?? []) label(name)
+  if (course.settings.finishName) label(course.settings.finishName, 'red')
+  label(course.settings.resort, 'blue')
+  label(area.name.toUpperCase(), 'blue')
+  if (!course.network) for (const l of course.lifts) if (l.name) label(l.name)
+
+  const needed = labels.size - Math.floor(rounds / 2)
+  let columns = course.network ? 10 : 4
+  const rowsFor = n => course.terrain.blocks ? rowsAboveFacades(n) : n * 4
+  while (columns * rowsFor(columns) < needed) columns++
+  const rows = rowsFor(columns)
+  const layout = signLayout(columns, rows)
+  for (const entry of labels.values()) Object.assign(entry, layout.reserve(entry.icon === 'round'))
+  return { labels, size: course.network ? 4096 : 2048, columns, rows, slots: layout.slots }
+}
+
+export function signage(course, night) {
+  const { labels, size, columns, slots } = signAtlas(course)
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  const scale = size / (columns * 512)
+  g.scale(scale, scale)
+  for (const { name, colour, icon, x, y } of labels.values()) {
     const round = icon === 'round'
-    const { x, y } = layout.reserve(round)
     g.fillStyle = colours[colour] ?? '#102846'
     g.fillRect(x, y, round ? 256 : 512, 128)
     if (round) {
       roundel(g, x, y, name)
-      labels.set(key, [x + 4, y + 4, true])
-      return
+      continue
     }
     g.lineWidth = 4
     g.strokeStyle = 'white'
@@ -109,20 +129,13 @@ export function signage(course, night) {
     g.font = 'bold 56px Arial, sans-serif'
     g.textAlign = 'center'
     g.fillText(name, x + (icon ? 308 : 256), y + 68, icon ? 350 : 452)
-    labels.set(key, [x + 4, y + 4])
   }
-  if (course.network) resortLabels(course.network, label)
-  else for (const [, name, colour] of course.settings.signs) label(name, colour, '↓')
-  for (const [, name] of course.settings.welcomes ?? []) label(name)
-  if (course.settings.finishName) label(course.settings.finishName, 'red')
-  label(course.settings.resort, 'blue')
-  label(area.name.toUpperCase(), 'blue')
-  if (!course.network) for (const l of course.lifts) if (l.name) label(l.name)
   function panel(b, name, x, y, z, width, height) {
-    const [u, v, round] = labels.get(name)
+    const entry = labels.get(name)
+    const u = entry.x + 4, v = entry.y + 4
     const s = scale / c.width,
       t = scale / c.height
-    if (round) {
+    if (entry.icon === 'round') {
       const disc = new CircleGeometry(width / 2, 18).translate(x,y,z)
       const { uv } = disc.attributes
       for (let i=0; i<uv.count; i++) {
@@ -156,7 +169,7 @@ export function signage(course, night) {
     geometry.setIndex([0, 1, 2, 2, 1, 3])
     b.emit(geometry, [1.15, 1.15, 1.15, 30])
   }
-  if (course.terrain.blocks) facades(g, layout.slots, night)
+  if (course.terrain.blocks) facades(g, slots, night, columns)
   return { panel, texture: c.toDataURL() }
 }
 
@@ -203,9 +216,8 @@ export function markers(b, c, panel, night) {
     at(18, c.centre(18) + k * gate, () => {
       const name = k === -1 && trailhead.length > 1 ? c.settings.resort : c.settings.signs[0][1]
       for (const d of [-1.4, 1.4]) b.box(d, 0.95, 0, 0.115, 3.8, 0.115, dark)
-      b.box(0, 2.15, 0, 4.29, 1.22, 0.19, dark)
-      b.box(0, 2.79, 0, 4.45, 0.12, 0.32, white)
-      panel(b, name, 0, 2.15, 0.101, 4.16, 1.07)
+      signboard(b, panel, name, 2.15, 0.09, 4.16, 1.07, 0.19, dark, 0.065)
+      b.box(0, 2.79, 0.09, 4.45, 0.12, 0.32, white)
     })
   }
   for (const [s, name, side] of c.settings.welcomes ?? []) {
@@ -249,8 +261,7 @@ function onPiste(b, c, panel, night, from, to) {
         b.box(0, 1.65, 0, 0.083, 0.32, 0.083, k === 1 ? orange : white)
         if (night) b.box(0, 1.84, 0, 0.12, 0.1, 0.12, [1.2, 0.62, 0.18, 29])
         if (!show) return
-        b.box(0, 1.28, 0, 2.32, 0.61, 0.09, dark)
-        panel(b, section[1], 0, 1.28, 0.051, 2.3, 0.58)
+        signboard(b, panel, section[1], 1.28, 0.08, 2.3, 0.58, 0.14, dark, 0.015)
       })
     }
   }

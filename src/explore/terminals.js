@@ -242,11 +242,21 @@ function gondolaStation(b, lift, panel, h, top, night, spec) {
   })
 }
 
-// Wide twin bays for the red reversible cabins. The two portals are
-// separated by a high pier and spanned by a pitched truss and stone wings.
-function tramStation(b, lift, panel, h, top, night) {
+function tramStation(b, lift, panel, h, top, night, gauge) {
   b.group(0, 0, 0, top ? 0 : Math.PI, () => {
     const finish = top ? stone : wood
+    if (gauge === 0) {
+      // One narrow bay with a clear entrance on the surveyed centreline.
+      b.box(0, h / 2 - 1.4, -6.2, 7.2, h + 6, 3.81, finish)
+      for (const k of sides) {
+        b.box(3 * k, h / 2 - 1, 0, 1.2, h + 5.7, 13.41, finish)
+        b.box(3.6 * k, h - 2.52, -0.5, 0.22, 3.1, 10.87, glass(night))
+      }
+      b.box(0, h + 1.46, 0, 7.3, 2.37, 13.45, anthracite)
+      b.box(0, h + 2.73, 0, 7.6, 0.22, 13.72, snow)
+      panel(b, lift.name, 0, h + 1.46, 6.8, 6.45, 1.58)
+      return
+    }
     b.box(0, h / 2 - 1.4, -6.2, 18, h + 6, 3.81, finish)
     b.box(0, h / 2 - 1, 0, 4.22, h + 5.7, 11.4, finish)
     b.box(0, h + 1.46, 0, 18.21, 2.37, 13.45, finish)
@@ -272,7 +282,7 @@ function tramStation(b, lift, panel, h, top, night) {
 
 export function terminal(b, lift, panel, height, gauge, top, night) {
   const spec = installation(lift)
-  if (spec.type === 'tram') tramStation(b, lift, panel, height, top, night)
+  if (spec.type === 'tram') tramStation(b, lift, panel, height, top, night, gauge)
   else if (spec.colour === 'egg' && !top) eggBase(b, lift, panel, height, night)
   else if (spec.type === 'gondola') gondolaStation(b, lift, panel, height, top, night, spec)
   else if (spec.type === 'platter') towStation(b, lift, panel, height, gauge, top)

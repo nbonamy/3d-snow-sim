@@ -42,7 +42,7 @@ export function settlements(network, ground, rows) {
   return blocks
 }
 
-// Ten elevations fit in the last two rows of the existing sign texture.
+// The bottom 5% of the sign texture always holds ten elevations.
 // Each elevation has 12 bays and 6 floors. Map only the part a wall needs.
 const paints = [
   '#d3b792',
@@ -56,11 +56,20 @@ const paints = [
   '#d2a07f',
   '#e3d9bf',
 ]
-export function facades(g, slots, night) {
-  if (slots > 380) throw Error('Leave two rows in the sign atlas for the villages')
+const atlasWidth = paints.length * 512
+const facadeTop = atlasWidth - 256
+export function rowsAboveFacades(columns) {
+  return Math.floor(4 * columns * facadeTop / atlasWidth)
+}
+
+export function facades(g, slots, night, columns = 10) {
+  if (slots > columns * rowsAboveFacades(columns)) throw Error('Sign atlas overlaps village facades')
+  // Match townscape's UVs independently of the sign grid's scale.
+  const scale = g.canvas.width / atlasWidth
   for (let k = 0; k < paints.length; k++) {
     g.save()
-    g.translate(k * 512, 38 * 128)
+    g.setTransform(scale, 0, 0, scale, 0, 0)
+    g.translate(k * 512, facadeTop)
     const chalet = k % 3 === 1
     const paint = (x, y, w, h, colour) => {
       g.fillStyle = colour
@@ -123,7 +132,7 @@ export function townscape(b, blocks) {
     const rise = min(4.2, d * (w > 16 ? 0.27 : 0.43))
     const ridge = [corner(-w, z + rise, 0), corner(w, z + rise, 0)]
     const floor = max(base + 1, z - floors * 3.1)
-    const style = Math.abs(round(11 * x + 37 * y)) % 10
+    const style = Math.abs(round(11 * x + 37 * y)) % paints.length
     const below = (p, h) => [p[0], h, p[2]]
     const bottom = top.map((p) => vertex(below(p, base), plinth))
     const sill = top.map((p) => vertex(below(p, floor), plinth))
@@ -132,10 +141,10 @@ export function townscape(b, blocks) {
       const left = top[i],
         right = top[next]
       const bays = min(12, max(1, round((i % 2 ? d : w) * 0.63)))
-      const u = (style * 512 + 16) / 5120,
-        r = u + (bays * 40) / 5120,
-        v = 248 / 5120
-      const lower = v - (floors * 40) / 5120
+      const u = (style * 512 + 16) / atlasWidth,
+        r = u + (bays * 40) / atlasWidth,
+        v = 248 / atlasWidth
+      const lower = v - (floors * 40) / atlasWidth
       indices.push(bottom[i], bottom[next], sill[next], bottom[i], sill[next], sill[i])
       const j = vertex(below(left, floor), wall, u, lower)
       vertex(below(right, floor), wall, r, lower)

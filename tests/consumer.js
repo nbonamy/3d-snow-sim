@@ -125,6 +125,15 @@ async function activities(page, url) {
 }
 
 async function access(page, url) {
+  // Exercise the dense sign atlas and the village strip in both renderers.
+  const landmarks = Array.from({ length: 540 }, (_, i) => ({
+    name: 'Point ' + i, type: 'summit', at: [100 + 12 * (i % 30), -425 + 50 * Math.floor(i / 30)],
+  }))
+  let loaded = false
+  await page.route(url + 'test/sectors/upper/scenery.json', route => {
+    loaded = true
+    return route.fulfill({ json: { landmarks } })
+  })
   await page.goto(url + '?basic&start=upper')
   await page.click('#discover-passport')
   await page.click('[data-badge=pistes] button')
@@ -136,6 +145,7 @@ async function access(page, url) {
     return !board.hidden && board.textContent.includes('Ridge ' + direction)
   }, direction, options)
   await queue('downhill')
+  assert.ok(loaded)
   assert.equal(await page.getAttribute('#board svg', 'aria-label'), 'Funicular')
   await page.keyboard.press('e')
   await queue('uphill')

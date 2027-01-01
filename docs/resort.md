@@ -55,7 +55,7 @@ See [the two-sector example](../tests/mountain.js) and [input validation](../src
 | `project(e,n,z)`, `texture` | Function returning normalized map coordinates from east, north and elevation. Use one projection for all lines and pins. Landscape texture URL from `new URL('./relief.webp', import.meta.url).href`. |
 | `villages`, `prominent` | Optional map labels as `[name,u,v]` and priority start or lift IDs. |
 | `peaks` | Optional surveyed points with `name`, `at` and `altitude`. |
-| `installations` | Key `fixed` and `detachable` by lift name with an integer from 1 to 8 seats. Use `cabins` by name for blue, red, green, white, graphite or egg. Full names take priority over short names that omit a prefix such as `TSD8` or `TCD10`. The default chair is a detachable six-seater and the default gondola is blue. `custom` lists IDs whose station models are supplied by the resort. |
+| `installations` | Key `fixed` and `detachable` by lift name with an integer from 1 to 8 seats. Use `cabins` by name for blue, red, green, white, graphite or egg. Full names take priority over short names that omit a prefix such as `TSD8` or `TCD10`. The default chair is a detachable six-seater and the default gondola is blue. `custom` lists IDs whose station models are supplied by the resort. [`singleTrams`](#valley-access) lists cable car IDs with one cabin per line. |
 | `decorations` | Builders keyed by sector, called with `(builder, site, sign, night, localGround)`. Local +Z faces the front of a site. |
 | `tour` | Optional classic course keyed by its ID, with terrain URL, texture URL, finish, signs, park and course settings. Set `public/setup/<id>.webp` and the matching overview line. Without a course the picker shows Explore alone. |
 
@@ -69,6 +69,10 @@ All horizontal coordinates are metres east and north from one survey origin. Ele
 - `sectors/<id>/scenery.json` supplies `landmarks`, `features` and `villages`. Use an empty object for a sector without scenery. A custom feature has a model and a position `at`. Add `front` in degrees, `clearance` in metres and `distant: true` for a compact permanent skyline model.
 - `terrain.bin` uses [the compressed terrain format](../src/tour/course.js). The [fixture writer](../tests/mountain.js) demonstrates little-endian tile headers, row deltas, signed cover and gzip. `valley-floor.bin` is a gzipped list of [street and stream tiles](../src/explore/landscape.js). An empty gzip payload works. `valley.json` contains building footprints and can be an empty array.
 - `overview.json` has `pistes` as `[id,colour,points]` and `lifts` as `[id,points]`. Map coordinates range from 0 to 10,000. Include the optional classic route under its course ID. Pair with `panorama.webp`, `welcome.webp`, `larches.webp` and `credits.html`. The texture atlas, photos and direction signs never set the live piste name.
+
+Explore fits the signs on one 4096 × 4096 texture. It pairs circular piste markers and increases the grid density only when the current grid fills up. Valley façades retain the bottom 5% of the texture. For a coverage test, import `signAtlas` from `@nbonamy/3d-snow-sim/tour/signs.js` after configuring the resort. `signAtlas(course)` returns a `labels` map keyed by sign ID, the texture `size` in pixels, the occupied `slots`, and the available `columns` and `rows` above the façades.
+
+For placement checks, `network.onPiste(e, n, inset = 0)` tests every nearby piste and unmarked link, including both legs of a hairpin. The inset reduces each side's width in metres. Explore allows 1 m at the shoulder for marker poles and keeps them 4 m from the optional hike descent. A piste disc uses the right pole when the left is blocked.
 
 ## Valley access
 
@@ -86,7 +90,11 @@ The uphill exit starts at `to`. The return exit starts at `from`. Intermediate s
 
 The map has one list entry with a pin for each queue. Lift-top teleports still go to the uphill exit. Each boarding counts for the day and the Passport credits the lift once. `network.lifts` holds the inventory. `network.queues` and `network.boarding(e, n, preferredId)` expose the directed trips with the same lift number.
 
+In multiplayer, use the same resort build for both riders. Both peers need the extended lift numbers to board services numbered 64 and above.
+
 Use survey type `funicular` for a railway. Snow Sim supplies the sign, map label and boarding action. Provide the track, vehicles and stations as resort scenery features with `decorations` builders. A gondola with `returnExit` keeps its ordinary cable and cabin models.
+
+For a `cable_car` with its own single span, list the lift ID in `installations.singleTrams`. One cabin shuttles on the centreline between the first and last survey points with no intermediate pylons. For two separately listed services, survey each axis in its boarding direction so the cabins travel in opposition. Add the same IDs to `installations.custom` to supply your own terminals. Other cable cars keep their twin cabins.
 
 ## Ambient skiers
 

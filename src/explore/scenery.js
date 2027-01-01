@@ -1,4 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { BufferGeometry, CircleGeometry, CylinderGeometry, Float32BufferAttribute } from 'three'
+import { signboard } from '../tour/signboard.js'
+import { nearSegment } from './graph.js'
 import { boards, directionsFor, nets } from './wayfinding.js'
 import { stadiums } from './stadium.js'
 import { loadingSigns } from './lift-signs.js'
@@ -33,18 +35,27 @@ export function markers(b, course, panel, night) {
     const w = edge.width / 2
     for (let d = 23; d < edge.length - 9; d += 32) {
       const { e, n, bearing } = edge.at(d)
+      let needsDisc = (d - 23) % 160 === 0
       for (const side of [-1, 1]) {
         const x = e + side * w * Math.cos(bearing)
         const y = n - side * w * Math.sin(bearing)
-        const here = network.locate(x, y)
-        if (here && here.edge !== edge && here.distance < here.edge.width / 2 - 1) continue
+        // Allow a metre on gentle bends. The hike descent is outside the groomed network.
+        if (network.onPiste(x, y, 1) || network.hike?.segments.some(p => nearSegment(p, x, y, 4))) continue
+        // Use the right pole if the left is blocked. Tiles draw these groups later.
+        const disc = needsDisc
+        needsDisc = false
         b.group(x, ground(x, y), -y, -bearing, () => {
-          b.box(0, 0.7, 0, 0.076, 2.2, 0.076, paint)
-          b.box(0, 1.66, 0, 0.092, 0.35, 0.092, side === 1 ? orange : white)
-          if (night) b.box(0, 1.9, 0, 0.12, 0.1, 0.12, [1.2, 0.62, 0.18, 29])
-          if (side > 0 || (d - 23) % 160 !== 0) return
-          b.cyl(0, 1.91, 0, 0.72, 0.09, paint, 0.72, [Math.PI / 2, 0, 0], 18)
-          panel(b, edge.piste, 0, 1.91, 0.056, 1.41, 1.41)
+          const top = disc ? 1.22 : 1.8
+          b.box(0, top / 2 - 0.2, 0, 0.076, top + 0.4, 0.076, paint)
+          b.box(0, disc ? 0.9 : 1.66, 0, 0.092, 0.35, 0.092, side === 1 ? orange : white)
+          if (night) b.box(0, disc ? 1.13 : 1.9, 0, 0.12, 0.1, 0.12, [1.2, 0.62, 0.18, 29])
+          if (disc) {
+            // End the post at the rim. Only the rear of the drum has a cap.
+            const wall = new CylinderGeometry(0.72, 0.72, 0.14, 18, 1, true)
+            b.emit(wall.rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 1.91, 0), paint)
+            b.emit(new CircleGeometry(0.72, 18).rotateY(Math.PI).translate(0, 1.91, -0.07), paint)
+            panel(b, edge.piste, 0, 1.91, 0.07, 1.44, 1.44)
+          }
         })
       }
     }
@@ -65,8 +76,7 @@ export function markers(b, course, panel, night) {
       b.box(0, top+0.19, 0, 5.88, 0.19, 0.7, white)
       blades.forEach((blade, index) => {
         const y = top - 0.8 - index * 1.31
-        b.box(0, y, 0.18, 5.23, 1.23, 0.14, timber)
-        panel(b, blade.key, 0, y, 0.264, 5.13, 1.17)
+        signboard(b, panel, blade.key, y, 0.18, 5.13, 1.17, 0.14, timber, 0.03)
       })
     })
   }
@@ -83,8 +93,7 @@ export function markers(b, course, panel, night) {
         if (here && here.distance < here.edge.width/2) continue
         b.group(x,ground(x,y),-y,-bearing,() => {
           b.box(0,1.29,0,0.11,4.27,0.11,timber)
-          b.box(0,2.4,0,3.8,0.97,0.13,dark)
-          panel(b,'site/' + network.restaurant.name,0,2.4,0.08,3.74,0.91)
+          signboard(b, panel, 'site/' + network.restaurant.name, 2.4, 0.08, 3.74, 0.91, 0.13, dark, 0.03)
           b.box(0,2.94,0,3.89,0.12,0.22,white)
         })
       }
@@ -92,12 +101,9 @@ export function markers(b, course, panel, night) {
   }
   for (const { lift, e, n, h, face } of loadingSigns(network, ground)) {
     b.group(e, h, -n, -face, () => {
-      post(0, 2.8)
-      b.box(0, 2.46, 0, 5.13, 1.38, 0.21, orange)
+      post(0, 1.77)
+      signboard(b, panel, 'lift/' + lift.id, 2.46, 0, 5, 1.25, 0.21, orange, 0.065, true)
       b.box(0, 3.2, 0, 5.18, 0.14, 0.28, white)
-      for (const yaw of [0, Math.PI]) {
-        b.group(0, 2.46, 0, yaw, () => panel(b, 'lift/' + lift.id, 0, 0, 0.12, 5, 1.25))
-      }
     })
   }
 }

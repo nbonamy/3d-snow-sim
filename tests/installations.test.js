@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createModelBuilder } from '@nbonamy/3d'
+import { Mesh, Raycaster, Vector3 } from 'three'
 import { configureResort } from '../src/config.js'
 import { lifts, spans } from '../src/tour/lifts.js'
 import { installation } from '../src/explore/terminals.js'
@@ -14,6 +15,8 @@ configureResort({
     ...area.installations,
     detachable: { Ridge: 8, 'TSD8 Hill': 8 },
     cabins: { Valley: 'green', 'TCD10 Valley': 'red' },
+    singleTrams: ['upper/across', 'lower/back', 'upper/solo'],
+    custom: ['upper/across', 'lower/back', 'upper/twin'],
   },
 })
 
@@ -57,6 +60,59 @@ test('chairs with different seat counts and a coloured gondola have independent 
     },
   }, 50, 100, 8)
   assert.deepEqual(counts, [10, 10, 4])
+})
+
+test('opposite single trams share the fleet with twin trams and stay on their surveyed axes', () => {
+  const ground = () => 1800
+  const tram = (id, x, north) => ({
+    id, name: 'Crossing', type: 'cable_car',
+    points: north.map((n, i) => ({ e: x, n, z: ground(), stop: !i || i === north.length - 1 })),
+  })
+  const across = tram('upper/across', 0, [0, 500, 1000])
+  const back = tram('lower/back', 8, [1000, 0])
+  const twin = tram('upper/twin', 100, [0, 1000])
+  const route = spans(across, ground)
+  assert.equal(route.gauge, 0)
+  assert.equal(route.line.length, 1)
+  assert.equal(route.points.length, 2)
+  assert.equal(spans(twin, ground).gauge, 5.2)
+  const b = createModelBuilder(1)
+  const move = lifts(b, { lifts: [across, back, twin], ground, network: {}, finish: Infinity }, () => assert.fail('custom terminal'))
+  const model = b.finish()
+  function positions(time) {
+    const cabins = []
+    move({ updateTransform(item, transform) {
+      const [x, y, z] = transform.elements.slice(12)
+      assert.ok(y > ground() + 6)
+      assert.ok(model.copyParts(item).length)
+      cabins.push([x, -z])
+    } }, 0, 500, time)
+    cabins.sort(([a], [b]) => a - b)
+    assert.deepEqual(cabins.map(([x]) => x), [0, 8, 94.8, 105.2])
+    assert.ok(Math.abs(cabins[0][1] + cabins[1][1] - 1000) < 1e-6)
+    return cabins[0][1]
+  }
+  assert.ok(Math.abs(Math.abs(positions(5) - positions(0)) - 41) < 1e-6)
+})
+
+test('default single tram stations leave a clear bay on the cable axis at both ends', () => {
+  const ground = () => 1800
+  const lift = {
+    id: 'upper/solo', name: 'Crossing', type: 'cable_car',
+    points: [0, 200].map(n => ({ e: 0, n, z: ground(), stop: true })),
+  }
+  const b = createModelBuilder(1), panels = []
+  lifts(b, { lifts: [lift], ground, network: {}, finish: Infinity }, (_, key) => panels.push(key), true)
+  assert.deepEqual(panels, ['lift/upper/solo', 'lift/upper/solo'])
+  const mesh = new Mesh(b.finish().geometry)
+  const height = spans(lift, ground).points[0].h - 5.34
+  // The centre and both sides of the cabin must get past the station centre
+  // before the back wall. A twin station has a pier in the way.
+  for (const dir of [-1, 1]) for (const x of [-1.9, 0, 1.9]) {
+    const ray = new Raycaster(new Vector3(x, height, -100), new Vector3(0, 0, dir))
+    const [wall] = ray.intersectObject(mesh)
+    assert.ok(wall.distance > 103 && wall.distance < 110)
+  }
 })
 
 test('a single hiking approach carries walkers onto the common ridge', () => {

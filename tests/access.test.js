@@ -151,6 +151,45 @@ test('a shared lift number replays from the correct station for each rider', () 
   }
 })
 
+test('multiplayer can board lift 64 and above without triggering recovery or losing the selected service', () => {
+  const lifts = Array.from({ length: 76 }, (_, i) => ({ ...connection, id: 'upper/rail-' + (i + 1), stops: [] }))
+  const labels = Object.fromEntries(lifts.map(l => [l.id, catalog.lifts[service]]))
+  const network = buildNetwork({ ...catalog, lifts: labels }, survey, grid.sample, { upper: { ...sector, lifts } })
+  const large = openCourse(network, grid, short)
+  const [host, guest] = [true, false].map(lead => new Heat(lead, start('explore', large)))
+  for (const number of [63, 64, 67, 68, 76]) {
+    const read = () => ({ lift: number })
+    host.step(host.tick + 1, read)
+    guest.step(guest.tick + 1, read)
+    host.accept(guest.inputs())
+    for (const rider of [host.me, host.other, guest.me]) assert.equal(logFor(rider).lastLift, lifts[number - 1].id)
+    assert.ok(guest.sync(structuredClone(host.snapshot(true))))
+    assert.equal(guest.other.exit, host.me.exit)
+  }
+  host.step(host.tick + 1, () => ({}))
+  guest.step(guest.tick + 1, () => ({ lift: 77 }))
+  host.accept(guest.inputs())
+  assert.equal(host.peerTick, host.tick - 1)
+})
+
+test('existing multiplayer actions keep their codes and map travel is exclusive of lift taps', () => {
+  const [host, guest] = [true, false].map(lead => new Heat(lead, start('explore', course)))
+  const neutral = 127 + (1 << 8) + (1 << 10)
+  const teleport = course.travel.lifts[0].teleport
+  for (const input of [{ lift: 1 }, { recover: true }, { dine: true }, { teleport, lift: 1 }]) {
+    guest.step(guest.tick + 1, () => input)
+  }
+  const packet = guest.inputs()
+  assert.deepEqual(packet.keys, [neutral + 2 ** 18, neutral + 2 ** 24, neutral + 2 ** 25, 2 ** 26 + teleport])
+  host.step(4, () => ({}))
+  host.accept({ from: 0, keys: [2 ** 27 + 2 ** 26 + teleport] })
+  assert.equal(host.peerTick, 0)
+  host.accept(packet)
+  assert.equal(host.peerTick, 4)
+  assert.equal(host.other.exit, short)
+  assert.equal(logFor(host.other).boardings, 1)
+})
+
 test('an overlapping queue respects a selected service without booking the wrong lift', () => {
   const other = 'upper/gondola'
   const labels = { ...catalog, lifts: { ...catalog.lifts, [other]: { source: 'air', name: 'Air' } } }
